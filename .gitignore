@@ -3,9 +3,9 @@ __pycache__/
 *.py[cod]
 
 .env
-storage/
-logs/
-napcat/
+/storage/
+/logs/
+/napcat/
 
 .pytest_cache/
 .mypy_cache/

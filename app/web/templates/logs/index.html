@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager, csrf %}
+{% block title %}日志与审计{% endblock %}
+{% block heading %}日志与审计{% endblock %}
+{% block subtitle %}当前时间 {{ now | local_dt }} · 日志只提醒、不自动删除{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/logs">
+    <div class="form-grid">
+      <div>
+        <label for="action">操作包含</label>
+        <input id="action" type="text" name="action" value="{{ filters.action }}">
+      </div>
+      <div>
+        <label for="username">用户名包含</label>
+        <input id="username" type="text" name="username" value="{{ filters.username }}">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/logs">重置</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>审计事件</h2><span class="small muted">共 {{ total }} 条</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>时间</th><th>用户</th><th>操作</th><th>对象</th><th>详情</th></tr></thead>
+      <tbody>
+      {% for event in rows %}
+        <tr>
+          <td class="nowrap">{{ event.created_at | local_dt }}</td>
+          <td>{{ event.username }}</td>
+          <td class="mono small">{{ event.action }}</td>
+          <td class="small">{{ event.object_type }} {{ event.object_id }}</td>
+          <td>
+            {% if event.details_json %}
+            <details><summary>查看</summary><pre class="code">{{ event.details_json | json_text }}</pre></details>
+            {% else %}<span class="muted">-</span>{% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5"><div class="empty">暂无审计事件</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>日志文件</h2>
+    <span class="small muted">目录：<span class="mono">{{ log_path.parent }}</span></span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>文件名</th><th>大小</th><th>修改时间</th><th></th></tr></thead>
+      <tbody>
+      {% for item in log_files %}
+        <tr>
+          <td class="mono">{{ item.name }}{% if item.is_current %} <span class="badge info">当前</span>{% endif %}</td>
+          <td>{{ item.size | size_text }}</td>
+          <td class="nowrap">{{ item.modified_at | ts_local }}</td>
+          <td>
+            <div class="actions">
+              <a class="btn small" href="/logs/download/{{ item.name }}">下载</a>
+              {% if user.is_admin and not item.is_current %}
+              <form method="post" action="/logs/delete">
+                {{ csrf(user) }}
+                <input type="hidden" name="filename" value="{{ item.name }}">
+                <button class="btn small danger" type="submit" data-confirm="手动删除日志文件 {{ item.name }}？">删除</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="4"><div class="empty">暂无日志文件</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="notice mt">
+    超过保留期的日志不会自动删除，只会在月度清理时提醒管理员。日志中不会记录密码、Token 或密钥。
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>当前日志尾部</h2><span class="small muted">最新 500 行（倒序）</span></div>
+  <pre class="code">{% for line in tail %}{{ line }}
+{% else %}{{ '暂无日志内容' }}{% endfor %}</pre>
+</div>
+{% endblock %}
