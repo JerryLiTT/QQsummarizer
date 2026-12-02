@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+{% from "_appearance.html" import appearance_attrs, appearance_head, brand_mark with context %}
+<html {{ appearance_attrs() }}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}管理后台{% endblock %} | {{ ui_brand.name }}</title>
+  <meta name="description" content="{{ ui_brand.name }}{% if ui_brand.subtitle %} {{ ui_brand.subtitle }}{% endif %}">
+  {{ appearance_head() }}
+</head>
+<body{% if reader_layout %} class="reader-layout"{% endif %}>
+{% from "_macros.html" import csrf %}
+{% macro nav_link(key, path, label, icon='', section_active=false) -%}
+<a href="{{ path }}" aria-label="{{ label }}" title="{{ label }}"{% if active == key %} aria-current="page"{% elif section_active %} class="nav-current-section"{% endif %}>
+  {% if icon %}<span class="nav-icon nav-icon-{{ icon }}" aria-hidden="true"></span>{% endif %}<span class="nav-label">{{ label }}</span>
+</a>
+{%- endmacro %}
+<a class="skip-link" href="#main-content">跳到主要内容</a>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="sidebar-body">
+    <div class="sidebar-header">
+      <a class="brand" href="/" aria-label="{{ ui_brand.name }} · 概览" title="{{ ui_brand.name }}">
+        {{ brand_mark() }}
+      </a>
+      {% if not reader_layout %}<button type="button" class="btn nav-toggle" data-disclosure aria-expanded="false" aria-controls="primary-navigation" hidden>菜单</button>{% endif %}
+    </div>
+    <nav class="navigation" id="primary-navigation" aria-label="管理后台导航">
+      <div class="nav-links nav-primary">
+        {{ nav_link('dashboard', '/', '概览', 'overview') }}
+        {% if cloud_mode and user.is_admin %}
+          {{ nav_link('qq_console', '/console/qq', 'QQ 与采集', 'connection') }}
+        {% else %}
+          {{ nav_link('', '/#collection-status', 'QQ 与采集', 'connection') }}
+        {% endif %}
+        {{ nav_link('groups', '/groups', '群管理', 'groups') }}
+        {{ nav_link('summaries', '/summaries', '摘要', 'summary') }}
+        {{ nav_link('tasks', '/tasks', '任务', 'tasks') }}
+        <div class="nav-settings">
+          {{ nav_link('settings', '/settings', '设置', 'settings', active in ('qq', 'email', 'ai', 'logs', 'users')) }}
+          {% if active == 'settings' %}
+          <nav class="settings-subnav" aria-label="设置分类" data-settings-categories>
+            <a href="/settings#appearance">界面样式</a>
+            <a href="/settings#delivery-settings">投递设置</a>
+            <a href="/settings#system-management">系统管理</a>
+            <a href="/settings#runtime-settings">运行与采集</a>
+            <a href="/settings#media-storage">存储与保留</a>
+          </nav>
+          {% endif %}
+        </div>
+      </div>
+      <div class="nav-secondary">
+        <details class="nav-group"{% if active in ('messages', 'recalls', 'media') %} open{% endif %}>
+          <summary aria-label="采集记录" title="采集记录"><span class="nav-icon nav-icon-records" aria-hidden="true"></span><span class="nav-label">采集记录</span></summary>
+          <div class="nav-links">
+          {{ nav_link('messages', '/messages', '消息记录') }}
+          {{ nav_link('recalls', '/recalls', '撤回记录') }}
+          {{ nav_link('media', '/media', '附件下载') }}
+          </div>
+        </details>
+      </div>
+    </nav>
+    <div class="sidebar-foot">
+      {% if cloud_mode %}阿里云（HTTPS）<br>{% else %}
+      管理面板仅监听内网/VPN 地址，请勿直接暴露到公网。<br>{% endif %}
+      当前角色：{{ '管理员' if user.is_admin else '只读' }}
+    </div>
+    </div>
+  </aside>
+  <main class="main{% if reader_layout %} reader-main{% elif active == 'dashboard' %} dashboard-main{% endif %}" id="main-content" tabindex="-1">
+    {% if not reader_layout %}
+    <div class="topbar">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <div class="subtitle">{% block subtitle %}{% endblock %}</div>
+      </div>
+      <button type="button" class="btn controls-toggle" data-disclosure aria-expanded="false" aria-controls="topbar-controls" hidden>账户</button>
+      <div class="topbar-controls" id="topbar-controls">
+        <div class="userbox">
+          <span>{{ user.username }}</span>
+          <span class="badge {{ 'info' if user.is_admin else 'muted' }}">{{ '管理员' if user.is_admin else '只读' }}</span>
+          <form method="post" action="/logout">
+            {{ csrf(user) }}
+            <button type="submit" class="btn small">退出登录</button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+    {% set flash_msg = request.query_params.get('msg') %}
+    {% set flash_err = request.query_params.get('err') %}
+    {% if flash_msg %}<div class="flash ok" role="status">{{ flash_msg }}</div>{% endif %}
+    {% if flash_err %}<div class="flash err" role="alert">{{ flash_err }}</div>{% endif %}
+    {% block content %}{% endblock %}
+    {% if not reader_layout %}<footer class="foot">{{ ui_brand.name }}。所有业务配置均保存在本地数据库，密钥与 Token 不会显示在页面或日志中。</footer>{% endif %}
+  </main>
+</div>
+<script src="/static/admin.js?v=20261202-wide-reader" defer></script>
+</body>
+</html>

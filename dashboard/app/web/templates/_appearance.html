@@ -1,0 +1,65 @@
+{% set use_song = request is defined and request.cookies.get('qqs_ui_font') == 'song' %}
+
+{% macro appearance_attrs() -%}
+lang="zh-Hans" data-ui-font="{{ 'song' if use_song else 'ming' }}"
+{%- endmacro %}
+
+{% macro appearance_head() -%}
+<link rel="icon" href="{{ ui_brand.logo_src or '/static/overview-mark.png' }}" type="image/png">
+{% if summary_style is defined %}
+<meta name="qqs-summary-style" content='{{ summary_style | tojson }}' data-user="{{ user.id }}" data-csrf="{{ user.csrf_token }}">
+{% endif %}
+<script src="/static/appearance.js?v=20261202-summary-sync"></script>
+<link rel="stylesheet" href="/static/tokens.css?v=20261202-reader">
+<link rel="stylesheet" href="/static/hallmark-admin.css?v=20261202-summary-style">
+{%- endmacro %}
+
+{% macro brand_mark() -%}
+<span class="logo"><img src="{{ ui_brand.logo_src or '/static/overview-mark.png' }}" alt="" width="112" height="112"></span>
+{%- endmacro %}
+
+{% macro swatches() -%}
+<span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+{%- endmacro %}
+
+{% macro theme_picker() -%}
+<details class="theme-picker" data-theme-picker hidden>
+  <summary class="theme-trigger">
+    <span>配色</span>
+    {{ swatches() }}
+    <span class="theme-current" data-theme-current>10元蓝</span>
+  </summary>
+  <div class="theme-options" role="group" aria-label="选择配色">
+    {% for id, label in [
+      ('one', '1元绿'), ('five', '5元紫'), ('ten', '10元蓝'),
+      ('twenty', '20元棕'), ('fifty', '50元青'), ('hundred', '100元红')
+    ] %}
+    <button type="button" class="theme-option" data-swatch="{{ id }}" aria-pressed="{{ 'true' if id == 'ten' else 'false' }}">
+      <span>{{ label }}</span>
+      {{ swatches() }}
+    </button>
+    {% endfor %}
+  </div>
+</details>
+{%- endmacro %}
+
+{% macro font_picker() -%}
+<label class="font-picker" data-font-picker hidden>
+  <span>字体</span>
+  <select data-ui-font-select>
+    <option value="ming"{% if not use_song %} selected{% endif %}>明朝体</option>
+    <option value="song" lang="zh-Hans"{% if use_song %} selected{% endif %}>简体宋体</option>
+  </select>
+</label>
+{%- endmacro %}
+
+{% macro color_mode_picker() -%}
+<label class="font-picker" data-color-mode-picker hidden>
+  <span>显示模式</span>
+  <select data-color-mode-select>
+    <option value="system">跟随系统</option>
+    <option value="light">浅色</option>
+    <option value="dark">深色</option>
+  </select>
+</label>
+{%- endmacro %}

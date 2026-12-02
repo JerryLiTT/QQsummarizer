@@ -1,0 +1,167 @@
+/* Hallmark · v2.0.0 · theme: banknote palettes (by request) · shape: app screen · posture: committed · built: QQSummarizer */
+/* critique: the six supplied palettes give the workbench its identity; the contrast roles keep the data readable. */
+@font-face {
+  font-family: "QQS Mincho";
+  src: url("hallmark-mincho.woff2?v=20261202-reader") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  unicode-range: U+3400-9FFF, U+F900-FAFF, U+20000-323AF;
+}
+
+@font-face {
+  font-family: "QQS Mincho";
+  src: url("overview-mincho.woff2?v=20261202-reader") format("woff2");
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "QQS Song Display";
+  src: url("overview-song-display.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "QQS Song Text";
+  src: url("overview-song-text.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root, [data-swatch="ten"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #CDDAE2;
+  --palette-2: #C8ADC4;
+  --palette-3: #6C8FA9;
+  --palette-4: #325969;
+}
+
+:root[data-theme="one"], [data-swatch="one"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #FAF2CB;
+  --palette-2: #A7C190;
+  --palette-3: #6B8857;
+  --palette-4: #566C44;
+}
+
+:root[data-theme="five"], [data-swatch="five"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #F0D8F0;
+  --palette-2: #EEDACA;
+  --palette-3: #B484B0;
+  --palette-4: #6C4D7E;
+}
+
+:root[data-theme="twenty"], [data-swatch="twenty"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #EAD9C8;
+  --palette-2: #F0BFC2;
+  --palette-3: #FEC187;
+  --palette-4: #886441;
+}
+
+:root[data-theme="fifty"], [data-swatch="fifty"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #EED8F6;
+  --palette-2: #CCF2E0;
+  --palette-3: #A6D3B1;
+  --palette-4: #417A64;
+}
+
+:root[data-theme="hundred"], [data-swatch="hundred"] {
+  --palette-0: #FFFFFF;
+  --palette-1: #EFEEC6;
+  --palette-2: #ECAEB9;
+  --palette-3: #F4796A;
+  --palette-4: #D24D5C;
+}
+
+:root {
+  color-scheme: light;
+  --neutral-ink: #1A1919;
+  --neutral-muted: #474747;
+  --neutral-rule: #DEDDDA;
+  --bg: color-mix(in srgb, var(--palette-1) 46%, var(--palette-0));
+  --panel: var(--palette-0);
+  --subtle: color-mix(in srgb, var(--palette-1) 31%, var(--panel));
+  --band-bg: color-mix(in srgb, var(--palette-2) 30%, var(--panel));
+  --ink: color-mix(in srgb, var(--palette-4) 22%, var(--neutral-ink));
+  --muted: color-mix(in srgb, var(--palette-4) 25%, var(--neutral-muted));
+  --line: color-mix(in srgb, var(--palette-3) 21%, var(--neutral-rule));
+  --field: color-mix(in srgb, var(--palette-4) 83%, var(--panel));
+  --brand: color-mix(in srgb, var(--palette-4) 69%, var(--neutral-ink));
+  --brand-dark: color-mix(in srgb, var(--palette-4) 48%, var(--neutral-ink));
+  --brand-bg: color-mix(in srgb, var(--palette-2) 35%, var(--panel));
+  --focus: var(--brand-dark);
+  --nav: color-mix(in srgb, var(--palette-4) 54%, var(--neutral-ink));
+  --nav-ink: color-mix(in srgb, var(--palette-1) 25%, var(--panel));
+  --nav-muted: color-mix(in srgb, var(--palette-1) 64%, var(--panel));
+  --nav-line: color-mix(in srgb, var(--nav) 65%, var(--palette-1));
+  --nav-hover: color-mix(in srgb, var(--nav) 82%, var(--panel));
+  --nav-active: color-mix(in srgb, var(--palette-2) 68%, var(--panel));
+  --on-brand: var(--panel);
+  --ok: #14614D;
+  --ok-bg: #E6F4EE;
+  --ok-line: #B4DCCC;
+  --warn: #805112;
+  --warn-bg: #FFF4DF;
+  --warn-line: #EED6AC;
+  --bad: #9F2E2A;
+  --bad-bg: #FCEEED;
+  --bad-line: #D79A96;
+  --info: var(--brand-dark);
+  --info-bg: var(--brand-bg);
+  --muted-bg: var(--subtle);
+  --menu-shadow: 0 7px 20px color-mix(in srgb, var(--ink) 16%, transparent);
+  --font-body: "QQS Mincho", "Noto Serif SC", "Songti SC", "Noto Serif TC", "PMingLiU", serif;
+  --font-song-display: "QQS Song Display", "Songti SC", "SimSun", serif;
+  --font-display: var(--font-body);
+  --font-code: var(--font-body);
+  --radius: 10px;
+  --gap: 20px;
+  --page-inset: clamp(20px, 3.1vw, 48px);
+}
+
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+  --bg: #101318;
+  --panel: #181d25;
+  --subtle: #212831;
+  --band-bg: #272f38;
+  --ink: #e8edf3;
+  --muted: #b4c0cd;
+  --line: #3a4552;
+  --field: #758697;
+  --brand: color-mix(in srgb, var(--palette-3) 42%, #d7f0ff);
+  --brand-dark: #f0f6fa;
+  --brand-bg: #263742;
+  --focus: #bce5ff;
+  --nav: #151a21;
+  --nav-ink: #e6edf4;
+  --nav-muted: #aebdcb;
+  --nav-line: #415062;
+  --nav-hover: #293440;
+  --nav-active: #b8d5e8;
+  --on-brand: #131a20;
+  --ok: #a0e2c2;
+  --ok-bg: #1b3a30;
+  --ok-line: #3e6955;
+  --warn: #f9d396;
+  --warn-bg: #3a2c17;
+  --warn-line: #71552d;
+  --bad: #ffb1ac;
+  --bad-bg: #412625;
+  --bad-line: #784a49;
+  --menu-shadow: 0 7px 22px rgb(0 0 0 / .4);
+}
+
+:root[data-ui-font="song"] {
+  --font-display: var(--font-song-display);
+  --font-body: "QQS Song Text", "Songti SC", "SimSun", serif;
+  --font-code: "Cascadia Code", Consolas, monospace;
+}

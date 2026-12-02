@@ -1,0 +1,24 @@
+[Unit]
+Description=Collect group history and generate QQ summaries
+Wants=network-online.target
+After=network-online.target snowluma.service qqsummarizer-proxy.service
+
+[Service]
+Type=oneshot
+User=qqsummarizer-lite
+SupplementaryGroups=qqsummarizer-model
+StateDirectory=qqsummarizer-lite
+StateDirectoryMode=0700
+LoadCredential=config.json:/etc/qqsummarizer-lite/config.json
+LoadCredential=onebot-token:/etc/qqsummarizer-lite/onebot-token
+LoadCredential=ai-api-key:/etc/qqsummarizer-lite/ai-api-key
+LoadCredential=codex-config:/etc/qqsummarizer-lite/codex-config
+EnvironmentFile=/etc/qqsummarizer-lite/worker.env
+Environment=PYTHONUTF8=1
+UnsetEnvironment=HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+ExecStart=/usr/bin/python3 -B /opt/qqsummarizer-lite/qq_summary.py
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+TimeoutStartSec=7min

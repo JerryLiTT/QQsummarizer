@@ -1,0 +1,293 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, csrf %}
+{% block title %}概览{% endblock %}
+{% block heading %}运行概览{% endblock %}
+{% block subtitle %}状态快照 · {{ snapshot.now_local | local_dt }}{% endblock %}
+
+{% macro attention(tone, title, detail, path, label, qq=false) -%}
+  <li class="attention-row" data-tone="{{ tone }}"{% if qq %} id="overview-qq-attention" hidden{% endif %}>
+    <span class="attention-icon" aria-hidden="true">{{ '!' if tone != 'info' else '·' }}</span>
+    <div><strong{% if qq %} data-qq-attention-title{% endif %}>{{ title }}</strong>
+      <p{% if qq %} data-qq-attention-detail{% endif %}>{{ detail }}</p></div>
+    <a class="overview-link" href="{{ path }}">{{ label }} <span aria-hidden="true">↗</span></a>
+  </li>
+{%- endmacro %}
+
+{% block content %}
+{% set qq_console = cloud_mode and user.is_admin %}
+{% set collector_name = 'SnowLuma' if cloud_mode else 'NapCat' %}
+{% set collection_has_event = connection.last_event_at and (not connection.connected_at or connection.last_event_at >= connection.connected_at) %}
+{% set backfill_attention = message_backfill and message_backfill.enabled and message_backfill.state in ('waiting', 'pending', 'partial') %}
+{% set summary_failed = snapshot.tasks.get('failed', 0) %}
+{% set qq_failed = snapshot.qq.get('failed', 0) %}
+{% set email_failed = snapshot.email.get('failed', 0) %}
+{% set collection_down = napcat_enabled and not connection.connected %}
+{% set has_attention = collection_down or backfill_attention or summary_failed or qq_failed or email_failed or quota.disk_pressure %}
+{% set last_summary = snapshot.summaries.last_at %}
+<section class="overview-status" aria-label="核心状态">
+  <article class="card status-card"{% if qq_console %} data-overview-qq{% endif %}>
+    <div class="status-top">
+      <h2>QQ</h2>
+      <span class="status-indicator" aria-hidden="true" data-tone="muted"{% if qq_console %} id="overview-qq-indicator"{% endif %}></span>
+    </div>
+    {% if qq_console %}
+      <p class="status-value" id="overview-qq-state" role="status">待检查</p>
+      <p class="status-description" id="overview-qq-detail">通过 QQ 控制台读取</p>
+      <div class="status-actions">
+        <a class="overview-link" href="/console/qq">打开 QQ 控制台 <span aria-hidden="true">↗</span></a>
+        <button class="link-button small" id="overview-qq-retry" type="button" hidden>重新读取</button>
+      </div>
+    {% elif cloud_mode %}
+      <p class="status-value">仅管理员可查</p>
+      <p class="status-description">采集连接状态见下方或右侧。</p>
+    {% else %}
+      <p class="status-value">{{ '连接已建立' if connection.connected else '未连接' }}</p>
+      <p class="status-description">{{ '账号 ' ~ connection.self_id if connection.self_id else '暂无账号信息' }}</p>
+      <a class="overview-link" href="/qq">查看 QQ 发送 <span aria-hidden="true">↗</span></a>
+    {% endif %}
+  </article>
+
+  <article class="card status-card" id="collection-status" tabindex="-1">
+    <div class="status-top">
+      <h2>消息采集</h2>
+      <span class="status-indicator" aria-hidden="true" data-tone="{{ 'muted' if not napcat_enabled else 'ok' if connection.connected and collection_has_event else 'warn' if connection.connected else 'bad' }}"></span>
+    </div>
+    <p class="status-value">
+      {%- if not napcat_enabled %}采集已停用
+      {%- elif not connection.connected %}采集连接断开
+      {%- elif collection_has_event %}连接正常
+      {%- else %}已连接，等待事件
+      {%- endif -%}
+    </p>
+    <p class="status-description">
+      {%- if napcat_enabled and connection.connected -%}
+        近 1 小时 {{ snapshot.messages.last_hour }} 条{% if collection_has_event %} · 最近事件 {{ connection.last_event_at | local_dt('%m-%d %H:%M') }}{% endif %}
+      {%- elif connection.last_event_at -%}
+        上次事件 {{ connection.last_event_at | local_dt('%m-%d %H:%M') }}
+      {%- else -%}
+        {{ collector_name }} · 暂无采集事件
+      {%- endif -%}
+    </p>
+    <a class="overview-link" href="/messages">查看消息记录 <span aria-hidden="true">↗</span></a>
+  </article>
+
+  <article class="card status-card" id="latest-summary">
+    <div class="status-top">
+      <h2>最近摘要</h2>
+      <span class="status-indicator" aria-hidden="true" data-tone="{{ ('info' if cloud_mode else 'ok') if last_summary else 'muted' }}"></span>
+    </div>
+    {% if last_summary %}
+      <time class="status-value status-time" datetime="{{ last_summary | local_dt('%Y-%m-%dT%H:%M:%S') }}"
+            title="{{ '摘要周期结束' if cloud_mode else '摘要生成' }} · {{ last_summary | local_dt }}">{{ last_summary | local_dt('%H:%M:%S') }}</time>
+    {% else %}
+      <p class="status-value">暂无摘要</p>
+      <p class="status-description">首份摘要生成后会显示时间。</p>
+    {% endif %}
+  </article>
+</section>
+
+<section class="card overview-metrics" aria-label="统计概览">
+  <div class="metric">
+    <div class="label">{{ '已采集群消息' if cloud_mode else '消息' }}</div>
+    <div class="value">{{ snapshot.messages.total }}</div>
+    <div class="hint meta-line"><span>按消息发送时间</span><span>今日 {{ snapshot.messages.today }}</span><span>近 1 小时 {{ snapshot.messages.last_hour }}</span></div>
+  </div>
+  <div class="metric">
+    <div class="label">群聊</div>
+    <div class="value">{{ snapshot.groups.total }}</div>
+    <div class="hint meta-line"><span>启用 {{ snapshot.groups.enabled }}</span><span>开启总结 {{ snapshot.groups.summary_enabled }}</span></div>
+  </div>
+  <div class="metric">
+    <div class="label">总结</div>
+    <div class="value">{{ snapshot.summaries.total }}</div>
+    <div class="hint meta-line"><span>{{ '今日周期' if cloud_mode else '今日' }} {{ snapshot.summaries.today }}</span><span>{{ '周期结束' if cloud_mode else '最近' }} {{ snapshot.summaries.last_at | local_dt or '-' }}</span></div>
+  </div>
+  <div class="metric">
+    <div class="label">撤回事件</div>
+    <div class="value">{{ snapshot.recalls.total }}</div>
+    <div class="hint">原始内容永久保留</div>
+  </div>
+  <div class="metric">
+    <div class="label">媒体文件</div>
+    <div class="value">{{ snapshot.media.count }}</div>
+    <div class="hint meta-line"><span>已下载 {{ snapshot.media.downloaded }}</span><span>待下载 {{ snapshot.media.pending }}</span><span>失败 {{ snapshot.media.failed }}</span></div>
+  </div>
+  <div class="metric">
+    <div class="label">媒体占用</div>
+    <div class="value">{{ snapshot.media.bytes | size_text }}</div>
+    <div class="hint">含已删除记录的统计值</div>
+  </div>
+</section>
+
+<div class="overview-work">
+  <section class="card attention-card" aria-labelledby="attention-title">
+    <div class="card-head">
+      <h2 id="attention-title">待处理事项</h2>
+      <a class="overview-link small" href="/tasks">全部任务 <span aria-hidden="true">↗</span></a>
+    </div>
+    <ul class="attention-list" id="attention-list">
+      {% if qq_console %}{{ attention('warn', 'QQ 需要检查', '', '/console/qq', '打开 QQ 控制台', true) }}{% endif %}
+      {% if collection_down %}{{ attention('bad', '采集连接断开', connection.last_error or ('等待 ' ~ collector_name ~ ' 连接'), '/#collection-status', '查看采集状态') }}{% endif %}
+      {% if backfill_attention %}
+        {% set backfill_titles = {'partial': '部分群未补齐', 'pending': '历史补采待继续', 'waiting': '历史补采等待连接'} %}
+        {% set backfill_title = backfill_titles[message_backfill.state] %}
+        {% set backfill_counts = [
+          (message_backfill.pending ~ ' 个群待继续') if message_backfill.pending else '',
+          (message_backfill.errors ~ ' 个群出现错误') if message_backfill.errors else ''
+        ] | select | join(' · ') %}
+        {% set backfill_detail = '等待 QQ 登录或 SnowLuma 连接' if message_backfill.state == 'waiting' else backfill_counts %}
+        {{ attention('warn', backfill_title, backfill_detail, '/tasks#message-backfill', '查看补采任务') }}
+      {% endif %}
+      {% if summary_failed %}{{ attention('bad', '摘要任务失败', summary_failed ~ ' 条失败记录', '/tasks?status=failed', '查看失败任务') }}{% endif %}
+      {% if qq_failed %}{{ attention('warn', 'QQ 投递失败', qq_failed ~ ' 条失败记录', '/qq?status=failed', '查看 QQ 投递') }}{% endif %}
+      {% if email_failed %}{{ attention('warn', '邮件投递失败', email_failed ~ ' 条失败记录', '/email/tasks?status=failed', '查看邮件任务') }}{% endif %}
+      {% if quota.disk_pressure %}{{ attention('bad', '磁盘剩余空间不足', '检查媒体占用与清理阈值', '/settings#media-storage', '查看媒体存储') }}{% endif %}
+    </ul>
+    {% if not has_attention %}
+      <p class="attention-empty" id="attention-empty">暂无已知待处理事项</p>
+    {% endif %}
+    <div class="attention-footer">
+      <p class="meta-line small muted">
+        <span>摘要排队 <strong>{{ snapshot.tasks.get('queued', 0) }}</strong></span>
+        <span>执行中 <strong>{{ snapshot.tasks.get('running', 0) }}</strong></span>
+      </p>
+      {% if user.is_admin %}
+      <form method="post" action="/tasks/enqueue">
+        {{ csrf(user) }}
+        <button class="btn small" type="submit">立即检查到期周期</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="overview-shortcuts-title">
+    <div class="card-head"><h2 id="overview-shortcuts-title">常用入口</h2></div>
+    <div class="overview-shortcuts">
+      <a class="btn" href="/groups">群管理</a>
+      <a class="btn" href="/summaries">总结历史</a>
+      <a class="btn" href="/media">附件下载</a>
+      <a class="btn" href="/settings#delivery-settings">投递设置</a>
+    </div>
+  </section>
+</div>
+
+<details class="overview-details">
+<summary>运行详情</summary>
+<div class="overview-details-content">
+<div class="grid overview-panels">
+  <section class="card overview-components">
+    <div class="card-head"><h2>组件状态</h2>{% if user.is_admin %}<a class="small" href="/api/status">JSON 状态</a>{% endif %}</div>
+    <dl class="kv">
+      <dt>{{ 'SnowLuma 连接' if cloud_mode else 'NapCat 连接' }}</dt>
+      <dd>
+        {% if not napcat_enabled %}<span class="badge muted">已禁用</span>
+        {% elif connection.connected %}<span class="badge ok">已连接</span>
+          <div class="small muted meta-line">
+            <span>账号 {{ connection.self_id or '-' }}</span>
+            <span>连接于 {{ connection.connected_at | local_dt }}</span>
+            <span>重连 {{ connection.reconnect_count }} 次</span>
+            <span>最近事件 {{ connection.last_event_at | local_dt or '-' }}</span>
+          </div>
+        {% else %}<span class="badge bad">未连接</span>
+          <span class="small muted">{{ connection.last_error or '等待连接' }}</span>
+        {% endif %}
+      </dd>
+      {% if message_backfill %}
+      <dt>历史补采</dt>
+      <dd>
+        {% if message_backfill.enabled %}
+        {% set recovery_badges = {
+          'idle': ('muted', '等待首次补采'),
+          'running': ('info', '补采中'),
+          'waiting': ('warn', '等待 QQ 登录或 SnowLuma 连接'),
+          'pending': ('info', '等待继续补采'),
+          'partial': ('warn', '部分群未补齐'),
+          'complete': ('ok', '本轮完成')
+        } %}
+        {% set style, label = recovery_badges.get(message_backfill.state, recovery_badges.idle) %}
+        <span class="badge {{ style }}">{{ label }}</span>
+        {% else %}<span class="badge muted">已禁用</span>{% endif %}
+        <a class="small" href="/tasks#message-backfill">查看任务</a>
+        {% if message_backfill.enabled and message_backfill.last_run_at %}
+        <div class="small muted meta-line">
+          <span>最近执行 {{ message_backfill.last_run_at | iso_local }}</span>
+          <span>补入 {{ message_backfill.stored }} 条</span>
+          {% if message_backfill.pending %}<span>{{ message_backfill.pending }} 个群待继续</span>{% endif %}
+          {% if message_backfill.errors %}<span>错误 {{ message_backfill.errors }}</span>{% endif %}
+        </div>
+        {% endif %}
+      </dd>
+      {% endif %}
+      <dt>{{ '投递与数据维护' if cloud_mode else '调度器' }}</dt>
+      <dd>
+        {% if not scheduler_enabled %}<span class="badge muted">已禁用</span>
+        {% elif scheduler_status.running %}<span class="badge ok">运行中</span>
+          <span class="small muted">启动于 {{ scheduler_status.started_at | iso_local }}</span>
+        {% else %}<span class="badge bad">未运行</span>{% endif %}
+        <div class="small muted meta-line"><span>最近总结 {{ scheduler_status.last_summary_at | iso_local }}</span><span>最近投递 {{ scheduler_status.last_delivery_at | iso_local }}</span></div>
+      </dd>
+      <dt>AI 服务</dt>
+      <dd>
+        {% if cloud_mode %}
+        <a href="/ai">查看云端摘要模型</a>
+        {% else %}
+        {% if provider_status.paused %}<span class="badge bad">已暂停</span>
+          <span class="small muted">{{ provider_status.paused_reason }}</span>
+        {% elif provider_status.browser_available %}<span class="badge ok">浏览器可用</span>
+        {% else %}<span class="badge warn">浏览器不可用</span>
+        {% endif %}
+        <div class="small muted">{{ provider_status.browser_error or 'Playwright 浏览器池已启动' }}</div>
+        <div class="mt small">
+          {% for name, info in provider_status.providers.items() %}
+          <div>{{ info.display_name }}：{{ badge(info.status) }}
+            {% if info.last_error %}<span class="small danger-text">{{ info.last_error }}</span>{% endif %}
+            <span class="muted">最近检查 {{ info.last_checked_at | iso_local }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </dd>
+      <dt>Outlook 授权</dt>
+      <dd>{{ badge(oauth_status) }}
+        {% if snapshot.email_account %}
+        <div class="small muted meta-line"><span>{{ snapshot.email_account.email_address or '未绑定账号' }}</span><span>最近授权 {{ snapshot.email_account.last_authorized_at | local_dt }}</span></div>
+        {% if snapshot.email_account.last_error %}<div class="small danger-text">{{ snapshot.email_account.last_error }}</div>{% endif %}
+        {% endif %}
+      </dd>
+      <dt>上次数据清理</dt>
+      <dd>{{ snapshot.last_retention_run or '尚未执行' }}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>队列统计</h2></div>
+    <dl class="kv">
+      <dt>总结任务</dt>
+      <dd class="queue-counts">
+        <span>排队 <strong>{{ snapshot.tasks.get('queued', 0) }}</strong></span>
+        <span>执行 <strong>{{ snapshot.tasks.get('running', 0) }}</strong></span>
+        <span>成功 <strong>{{ snapshot.tasks.get('success', 0) }}</strong></span>
+        <span>失败 <strong>{{ snapshot.tasks.get('failed', 0) }}</strong></span>
+      </dd>
+      <dt>QQ 发送</dt>
+      <dd class="queue-counts">
+        <span>排队 <strong>{{ snapshot.qq.get('queued', 0) }}</strong></span>
+        <span>发送中 <strong>{{ snapshot.qq.get('sending', 0) }}</strong></span>
+        <span>已发送 <strong>{{ snapshot.qq.get('sent', 0) }}</strong></span>
+        <span>失败 <strong>{{ snapshot.qq.get('failed', 0) }}</strong></span>
+      </dd>
+      <dt>邮件发送</dt>
+      <dd class="queue-counts">
+        <span>排队 <strong>{{ snapshot.email.get('queued', 0) }}</strong></span>
+        <span>重试 <strong>{{ snapshot.email.get('retrying', 0) }}</strong></span>
+        <span>已接受 <strong>{{ snapshot.email.get('graph_accepted', 0) }}</strong></span>
+        <span>失败 <strong>{{ snapshot.email.get('failed', 0) }}</strong></span>
+      </dd>
+    </dl>
+    <p class="small muted mt">邮件显示“Graph 已接受”表示发送请求已受理，收件结果以邮箱为准。</p>
+  </section>
+</div>
+<p class="small muted">面板服务启动于 {{ started_at | local_dt }}</p>
+</div>
+</details>
+{% endblock %}

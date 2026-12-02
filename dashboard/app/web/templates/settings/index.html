@@ -1,0 +1,250 @@
+{% extends "base.html" %}
+{% from "_macros.html" import quota_bar, csrf %}
+{% from "_appearance.html" import brand_mark, theme_picker, font_picker, color_mode_picker with context %}
+{% block title %}设置{% endblock %}
+{% block heading %}设置{% endblock %}
+
+{% macro settings_tool(path, title) -%}
+<div class="settings-tool">
+  <iframe class="settings-frame" data-settings-frame data-src="{{ path }}" title="{{ title }}" hidden></iframe>
+  <noscript><iframe class="settings-frame" data-settings-frame src="{{ path }}" title="{{ title }}"></iframe></noscript>
+</div>
+{%- endmacro %}
+
+{% macro fields(group) -%}
+<section class="card settings-fields">
+  <div class="card-head"><h3>{{ '邮件投递' if group.title == 'Email' else group.title }}</h3></div>
+  {% for item in group['items'] %}
+  {% if item.kind == 'bool' %}
+  <label class="settings-row settings-check" title="{{ item.key }}">
+    <span>{{ item.description }}</span>
+    <input type="checkbox" form="settings-config" name="{{ item.key }}" value="1"{% if item.value %} checked{% endif %}{% if not user.is_admin %} disabled{% endif %}>
+  </label>
+  {% else %}
+  <div class="settings-row{% if item.kind == 'dict' or item.key == 'email_subject_template' %} settings-row-wide{% endif %}">
+    <label for="{{ item.key }}" title="{{ item.key }}">{{ item.description }}{% if item.kind == 'dict' %} <span class="small muted">JSON</span>{% endif %}</label>
+    {% if item.kind == 'dict' %}
+    <textarea id="{{ item.key }}" name="{{ item.key }}" form="settings-config" rows="8" class="mono"{% if not user.is_admin %} readonly{% endif %}>{{ item.display }}</textarea>
+    {% elif item.kind in ('int', 'float') %}
+    <input id="{{ item.key }}" name="{{ item.key }}" form="settings-config" type="number" step="{{ 'any' if item.kind == 'float' else '1' }}" value="{{ item.display }}"{% if not user.is_admin %} readonly{% endif %}>
+    {% else %}
+    <input id="{{ item.key }}" name="{{ item.key }}" form="settings-config" type="text" value="{{ item.display }}"{% if not user.is_admin %} readonly{% endif %}>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endfor %}
+</section>
+{%- endmacro %}
+
+{% block content %}
+<div class="settings-layout" data-settings-layout>
+  <div class="settings-content">
+    <form method="post" action="/settings" id="settings-config">{{ csrf(user) }}</form>
+
+    <section id="appearance" data-settings-panel aria-labelledby="appearance-title">
+      <h2 id="appearance-title" class="settings-panel-title" tabindex="-1">界面样式</h2>
+      <section class="card">
+        <div class="card-head"><h3>显示模式、配色与字体</h3></div>
+        <div class="appearance-preferences">
+          {{ color_mode_picker() }}
+          {{ theme_picker() }}
+          {{ font_picker() }}
+        </div>
+      </section>
+      <section class="card" id="summary-reading-style" data-summary-style-controls hidden>
+        <div class="card-head">
+          <h3>摘要阅读样式</h3>
+          <button class="btn small" type="button" data-summary-style-reset>恢复默认</button>
+        </div>
+        <div class="summary-style-grid">
+          {% for part, label in [('title', '标题'), ('short', '短总结'), ('long', '长总结')] %}
+          <fieldset>
+            <legend>{{ label }}</legend>
+            <div class="summary-style-fields">
+              <label>字号
+                <select data-summary-style="{{ part }}-size" aria-label="{{ label }}字号">
+                  {% for px in range(14, 33) %}<option value="{{ px }}">{{ px }} px</option>{% endfor %}
+                </select>
+              </label>
+              <label>浅色
+                <input type="color" data-summary-style="{{ part }}-light-color" aria-label="{{ label }}浅色模式文字颜色">
+              </label>
+              <label>深色
+                <input type="color" data-summary-style="{{ part }}-dark-color" aria-label="{{ label }}深色模式文字颜色">
+              </label>
+            </div>
+          </fieldset>
+          {% endfor %}
+        </div>
+        <div class="summary-style-preview" aria-label="摘要样式预览">
+          <p class="summary-title-text">12:00 → 13:00</p>
+          <p class="summary-short-text">短总结 · 群内确认了周五的安排。</p>
+          <p class="summary-long-text">长总结 · 下午两点开始，集合地点在群公告里。</p>
+        </div>
+        <div class="form-actions">
+          <p class="small muted" role="status" data-summary-style-status>样式随账号同步</p>
+          <button class="btn small" type="button" data-summary-style-retry hidden>重试同步</button>
+        </div>
+      </section>
+      <section class="card settings-fields">
+        <div class="card-head"><h3>面板标识</h3></div>
+        <div class="brand-preview">
+          {{ brand_mark() }}
+          <div><strong>{{ ui_brand.name }}</strong>{% if ui_brand.subtitle %}<p class="small muted">{{ ui_brand.subtitle }}</p>{% endif %}</div>
+        </div>
+        <form method="post" action="/settings/appearance#appearance" enctype="multipart/form-data">
+          {{ csrf(user) }}
+          <div class="settings-row">
+            <label for="brand-name">主标题</label>
+            <input id="brand-name" name="brand_name" type="text" maxlength="40" value="{{ ui_brand.name }}" required{% if not user.is_admin %} readonly{% endif %}>
+          </div>
+          <div class="settings-row">
+            <label for="brand-subtitle">副标题</label>
+            <input id="brand-subtitle" name="brand_subtitle" type="text" maxlength="80" value="{{ ui_brand.subtitle }}"{% if not user.is_admin %} readonly{% endif %}>
+          </div>
+          {% if user.is_admin %}
+          <div class="settings-row">
+            <label for="brand-logo">标志图片</label>
+            <div>
+              <input id="brand-logo" type="file" name="brand_logo" accept="image/png" aria-describedby="brand-logo-hint">
+              <p id="brand-logo-hint" class="small muted mt">PNG，最大 512 × 512 像素、256 KB。</p>
+            </div>
+          </div>
+          {% if ui_brand.logo_src %}
+          <label class="settings-row settings-check"><span>恢复默认标志</span><input type="checkbox" name="reset_brand_logo" value="1"></label>
+          {% endif %}
+          <div class="form-actions"><button class="btn primary" type="submit">保存面板标识</button></div>
+          {% endif %}
+        </form>
+      </section>
+    </section>
+
+    <section id="delivery-settings" data-settings-panel aria-labelledby="delivery-title">
+      <h2 id="delivery-title" class="settings-panel-title" tabindex="-1">投递设置</h2>
+      <div class="settings-tools">
+        {{ settings_tool('/qq', 'QQ 发送') }}
+        {{ settings_tool('/email', '邮件订阅') }}
+      </div>
+      {% for group in groups if group.title in ('QQ 发送', 'Email') %}{{ fields(group) }}{% endfor %}
+    </section>
+
+    <section id="system-management" data-settings-panel aria-labelledby="system-title">
+      <h2 id="system-title" class="settings-panel-title" tabindex="-1">系统管理</h2>
+      <div class="settings-tools">
+        {{ settings_tool('/ai', 'AI 服务') }}
+        {{ settings_tool('/logs', '日志与审计') }}
+        {% if user.is_admin %}{{ settings_tool('/users', '用户管理') }}{% endif %}
+      </div>
+      {% for group in groups if group.title == 'AI 浏览器' %}{{ fields(group) }}{% endfor %}
+      <details class="card settings-details">
+        <summary>部署信息</summary>
+        <dl class="kv mt">
+          <dt>监听地址</dt><dd class="mono">{{ deployment.host }}:{{ deployment.port }}</dd>
+          <dt>运行环境</dt><dd>{{ deployment.environment }}</dd>
+          <dt>数据目录</dt><dd class="mono small">{{ deployment.data_dir }}</dd>
+          <dt>日志目录</dt><dd class="mono small">{{ deployment.log_dir }}</dd>
+          <dt>{{ 'SnowLuma' if cloud_mode else 'NapCat' }}</dt>
+          <dd>
+            {{ '启用' if deployment.napcat_enabled else '禁用' }}
+            <div class="mono small">{{ deployment.napcat_ws_url }}</div>
+            <div class="small muted">访问令牌：{{ '已配置' if deployment.napcat_token_configured else '未配置' }}</div>
+          </dd>
+          <dt>调度器</dt><dd>{{ '启用' if deployment.scheduler_enabled else '禁用' }}</dd>
+          <dt>Microsoft Client ID</dt>
+          <dd>{{ '已配置' if deployment.microsoft_client_configured else '未配置' }}{% if cloud_mode %} · <a href="/email">Outlook 授权</a>{% else %}<div class="mono small">{{ deployment.microsoft_redirect_uri }}</div>{% endif %}</dd>
+        </dl>
+      </details>
+    </section>
+
+    <section id="runtime-settings" data-settings-panel aria-labelledby="runtime-title">
+      <h2 id="runtime-title" class="settings-panel-title" tabindex="-1">运行与采集</h2>
+      {% if cloud_mode and user.is_admin %}
+      <section class="card" id="qq-roster-settings" aria-labelledby="qq-roster-title">
+        <div class="card-head">
+          <h3 id="qq-roster-title">群列表刷新</h3>
+          <a class="small" href="/groups">管理群摘要规则</a>
+        </div>
+        <p class="qq-group-status" id="qq-roster-status" role="status">正在读取群列表…</p>
+        <form id="qq-roster-form">
+          {{ csrf(user) }}
+          <fieldset class="qq-settings" id="qq-roster-controls" disabled>
+            <legend>刷新设置</legend>
+            <label class="check"><input id="qq-roster-enabled" type="checkbox"> 自动刷新</label>
+            <div class="inline-form">
+              <div>
+                <label for="qq-roster-minutes">刷新间隔（分钟）</label>
+                <input id="qq-roster-minutes" type="number" required min="1" max="525600" step="1">
+              </div>
+              <button class="btn" type="submit">保存设置</button>
+              <button class="btn primary" id="qq-roster-refresh" type="button">立即刷新</button>
+            </div>
+          </fieldset>
+        </form>
+        <p class="small qq-feedback" id="qq-roster-feedback" role="status"></p>
+        <details class="qq-roster-details">
+          <summary>查看群列表</summary>
+          <p class="small muted mt" id="qq-roster-empty" hidden>暂无群记录</p>
+          <ul id="qq-roster-groups"></ul>
+        </details>
+      </section>
+      <script src="/static/cloud-qq.js?v=20261202-live-updates" defer></script>
+      {% endif %}
+      {% for group in groups if group.title not in ('QQ 发送', 'Email', 'AI 浏览器', '媒体与保留') %}{{ fields(group) }}{% endfor %}
+    </section>
+
+    <section id="media-storage" data-settings-panel aria-labelledby="media-title">
+      <h2 id="media-title" class="settings-panel-title" tabindex="-1">存储与保留</h2>
+      <section class="card settings-fields">
+        <div class="card-head"><h3>附件下载设置</h3><a class="overview-link" href="/media">附件下载</a></div>
+        <p id="max-auto-download-hint" class="small muted">附件达到该类型的上限时跳过服务器缓存。填 0 暂停该类型的自动缓存。手动 QQ 直链不受限制。</p>
+        <div class="attachment-policies">
+          {% for kind, name in media_labels.items() %}
+          <form method="post" action="/settings/media-downloads">
+            {{ csrf(user) }}
+            <input type="hidden" name="media_type" value="{{ kind }}">
+            <fieldset class="attachment-types">
+              <legend>{{ name }}</legend>
+              <label class="check"><input type="checkbox" name="enabled" value="1"{% if media_policies[kind].enabled %} checked{% endif %}{% if not user.is_admin %} disabled{% endif %}> 自动缓存</label>
+              <label for="max-auto-download-{{ kind }}">最大自动下载大小（MB）</label>
+              <input id="max-auto-download-{{ kind }}" name="max_auto_download_mb" type="number" min="0" step="any"
+                     value="{{ media_policies[kind].max_mb }}" aria-describedby="max-auto-download-hint" required{% if not user.is_admin %} readonly{% endif %}>
+              {% if user.is_admin %}
+              <div class="form-actions"><button class="btn" type="submit">保存{{ name }}设置</button></div>
+              {% endif %}
+            </fieldset>
+          </form>
+          {% endfor %}
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h3>媒体存储</h3></div>
+        {{ quota_bar(quota) }}
+        <dl class="kv mt">
+          <dt>触发清理阈值</dt><dd>{{ (quota.trigger_ratio * 100) | round(0) }}%</dd>
+          <dt>清理目标</dt><dd>{{ (quota.target_ratio * 100) | round(0) }}%</dd>
+          <dt>系统盘最低剩余</dt><dd>{{ quota.disk_min_free_bytes | size_text }}</dd>
+          <dt>磁盘压力</dt><dd>{% if quota.disk_pressure %}<span class="badge bad">剩余空间不足</span>{% else %}<span class="badge ok">正常</span>{% endif %}</dd>
+          <dt>上次数据清理</dt><dd>{{ last_retention_run or '尚未执行' }}</dd>
+        </dl>
+        {% if user.is_admin %}
+        <div class="form-actions">
+          <form method="post" action="/settings/quota/enforce#media-storage">
+            {{ csrf(user) }}<button class="btn" type="submit" data-confirm="立即执行媒体配额清理？">立即检查配额</button>
+          </form>
+          <form method="post" action="/settings/retention/run#media-storage">
+            {{ csrf(user) }}<button class="btn danger" type="submit" data-confirm="立即执行数据保留清理？普通消息、媒体和过期任务会被删除，撤回记录与总结永久保留。">立即执行数据清理</button>
+          </form>
+        </div>
+        {% endif %}
+      </section>
+      {% for group in groups if group.title == '媒体与保留' %}{{ fields(group) }}{% endfor %}
+    </section>
+
+    {% if user.is_admin %}
+    <div class="settings-savebar" data-settings-savebar>
+      <button class="btn primary" type="submit" form="settings-config">保存全部设置</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

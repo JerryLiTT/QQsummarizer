@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+{% from "_appearance.html" import appearance_attrs, appearance_head, brand_mark, theme_picker, font_picker with context %}
+<html {{ appearance_attrs() }}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} | {{ ui_brand.name }}</title>
+  <meta name="description" content="{{ ui_brand.name }}">
+  {{ appearance_head() }}
+</head>
+<body class="auth-body">
+  <main class="auth-card error-card">
+    <div class="auth-brand">
+      {{ brand_mark() }}
+      <div>
+        <h1>{{ title }}</h1>
+        <div class="small muted">HTTP {{ status_code }}</div>
+      </div>
+    </div>
+    <div class="flash err">{{ message }}</div>
+    <div class="form-actions">
+      <a class="btn primary" href="/">返回首页</a>
+      <a class="btn" href="/login">重新登录</a>
+    </div>
+    <div class="auth-appearance">{{ theme_picker() }} {{ font_picker() }}</div>
+  </main>
+</body>
+</html>

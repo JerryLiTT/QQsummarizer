@@ -1,0 +1,15 @@
+[Unit]
+Description=QQSummarizer loopback bridge for the summary ledger and QQ login
+
+[Service]
+ExecStart=/usr/bin/python3 -B /opt/qqsummarizer/ops/qq-viewer.py
+EnvironmentFile=-/etc/qqsummarizer-dashboard/qq-viewer.env
+RuntimeDirectory=snowluma-qr qqsummarizer-lite-dashboard
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/qqsummarizer-lite
+ProtectHome=read-only
+Restart=on-failure
+RestartSec=3

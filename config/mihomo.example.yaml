@@ -1,0 +1,20 @@
+mixed-port: 17890
+allow-lan: false
+bind-address: "127.0.0.1"
+mode: rule
+log-level: warning
+ipv6: false
+proxy-providers:
+  subscription:
+    type: http
+    url: "https://subscription.example.invalid/replace-me"
+    path: ./providers/subscription.yaml
+    interval: 3600
+proxy-groups:
+  - name: "SUMMARY_EGRESS"
+    type: fallback
+    use: [subscription]
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+rules:
+  - MATCH,SUMMARY_EGRESS

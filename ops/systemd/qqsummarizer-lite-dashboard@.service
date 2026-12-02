@@ -1,0 +1,19 @@
+[Unit]
+Description=Apply a QQSummarizer dashboard ledger request
+JobTimeoutSec=27s
+
+[Service]
+Type=oneshot
+User=qqsummarizer-lite
+StateDirectory=qqsummarizer-lite
+StateDirectoryMode=0700
+LoadCredential=config.json:/etc/qqsummarizer-lite/config.json
+LoadCredential=dashboard-request:/run/qqsummarizer-lite-dashboard/%i.json
+ExecStart=/usr/bin/python3 -B /opt/qqsummarizer-lite/dashboard_jobs.py
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+TimeoutStartSec=24s

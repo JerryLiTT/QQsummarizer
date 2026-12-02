@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}QQ 与采集{% endblock %}
+{% block heading %}QQ 与采集{% endblock %}
+{% block subtitle %}管理 QQ 登录和登录截图{% endblock %}
+{% block content %}
+<nav class="page-shortcuts" aria-label="QQ 与采集相关页面">
+  <a href="/#collection-status">采集连接</a>
+  <a href="/messages">消息记录</a>
+  <a href="/tasks#message-backfill">历史补采</a>
+</nav>
+<div id="qq-controls">
+  <input type="hidden" id="qq-csrf" value="{{ user.csrf_token }}">
+    <section class="card" aria-labelledby="qq-login-title">
+      <div class="card-head">
+        <h2 id="qq-login-title">QQ 登录</h2>
+        <span id="qq-login-state" class="badge muted" role="status">正在读取</span>
+      </div>
+      <div class="qq-screen-preview">
+        {# cloud-qq.js supplies the image URL only while screenshot polling is allowed. #}
+        <img class="qq-screen" id="qq-screen" alt="QQ 登录窗口" hidden>
+        <p class="qq-screen-paused small" id="qq-screen-paused" role="status"{% if screen_settings.enabled %} hidden{% endif %}>截图传输已关闭</p>
+        <p class="small muted" id="qq-screen-status" role="status"{% if not screen_settings.enabled %} hidden{% endif %}>正在读取登录状态…</p>
+      </div>
+      <div class="form-actions qq-login-actions">
+        <button type="button" class="btn primary" data-qq-action="login">点击「登录」</button>
+        <button type="button" class="btn" data-qq-action="auto-login">勾选「自动登录」</button>
+        <button type="button" class="btn danger" data-qq-action="restart">重新生成二维码（重启 QQ）</button>
+      </div>
+      <p class="small muted">开启截图传输后，QQ 等待扫码时会显示登录窗口。重新生成二维码通常需要约 40 秒。</p>
+      <p class="small qq-feedback" id="qq-login-feedback" role="status"></p>
+      <form id="qq-screen-form">
+        <fieldset class="qq-settings" id="qq-screen-controls">
+          <legend>截图设置</legend>
+          <label class="check"><input id="qq-screen-enabled" type="checkbox"{% if screen_settings.enabled %} checked{% endif %}> 传输登录截图</label>
+          <div class="inline-form">
+            <div>
+              <label for="qq-screen-seconds">截图刷新间隔（秒）</label>
+              <input id="qq-screen-seconds" type="number" required min="{{ screen_interval_min }}"
+                     max="{{ screen_interval_max }}" step="1" value="{{ screen_settings.interval_seconds }}">
+            </div>
+            <button class="btn" type="submit">保存截图设置</button>
+          </div>
+        </fieldset>
+      </form>
+      <p class="small qq-feedback" id="qq-screen-feedback" role="status"></p>
+    </section>
+</div>
+<script src="/static/cloud-qq.js?v=20261202-live-updates" defer></script>
+{% endblock %}

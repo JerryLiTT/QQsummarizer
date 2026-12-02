@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, csrf %}
+{% block title %}群管理{% endblock %}
+{% block heading %}群管理{% endblock %}
+{% block subtitle %}共 {{ total }} 个群{% if not cloud_mode %} · 总结周期按北京时间对齐到当天零点{% endif %}{% endblock %}
+
+{% block content %}
+{% if cloud_mode and not cloud_status.last_sync_at %}
+<div class="notice warn">正在等待云端群列表和总结规则同步。</div>
+{% elif cloud_mode and not cloud_status.enabled %}
+<div class="notice warn">云端自动总结已停用。</div>
+{% endif %}
+{% if user.is_admin %}
+<div class="card">
+  <div class="card-head"><h2>添加群</h2></div>
+  <form method="post" action="/groups">
+    {{ csrf(user) }}
+    <div class="form-grid">
+      <div>
+        <label for="group_id">QQ 群号</label>
+        <input id="group_id" type="text" name="group_id" inputmode="numeric" pattern="[0-9]+" required placeholder="例如 123456789">
+      </div>
+      <div>
+        <label for="group_name">群名称</label>
+        <input id="group_name" type="text" name="group_name" maxlength="255" placeholder="留空则使用群号">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">添加群</button>
+      <span class="small muted">{% if cloud_mode %}用于启用该群的本机消息采集，云端总结规则可在群详情设置。{% else %}新群会创建默认 Prompt，并自动启用消息采集与总结。只采集添加之后的新消息，添加前的历史消息不会自动补录。{% endif %}</span>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>群列表</h2>
+    <span class="small muted">共 {{ total }} 个</span>
+  </div>
+  {% if rows %}
+  <div class="table-wrap" role="region" aria-label="群列表表格" tabindex="0">
+    <table class="group-table">
+      <thead>
+        <tr>
+          <th>群号 / 名称</th>
+          <th>状态</th>
+          <th>周期</th>
+          <th>{{ '近一周期本机消息' if cloud_mode else '当前周期消息' }}</th>
+          <th>历史消息</th>
+          <th>最近消息</th>
+          <th>待处理任务</th>
+          <th>最近总结</th>
+          <th>发送</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        {% set group = row.group %}
+        <tr>
+          <td class="group-table-name">
+            <a href="/groups/{{ group.id }}"><strong>{{ group.group_name or group.group_id }}</strong></a>
+            <div class="small muted mono">{{ group.group_id }}</div>
+          </td>
+          <td class="group-table-state">
+            {% if group.enabled %}<span class="badge ok">采集中</span>{% else %}<span class="badge muted">已停用</span>{% endif %}
+            {% if cloud_mode and not group.cloud_rule_json %}<span class="badge muted">待同步规则</span>
+            {% elif group.summary_enabled %}<span class="badge info">总结</span>{% else %}<span class="badge muted">不总结</span>{% endif %}
+          </td>
+          <td class="nowrap">{{ group.summary_period_minutes }} 分钟</td>
+          <td>{{ row.messages_period }}</td>
+          <td>{{ row.messages_total }}</td>
+          <td class="nowrap">
+            {% if group.last_seen_message_at %}{{ group.last_seen_message_at | local_dt }}
+            {% else %}<span class="muted">尚未收到消息</span>{% endif %}
+          </td>
+          <td>{% if row.pending_tasks %}<span class="badge warn">{{ row.pending_tasks }}</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+          <td class="nowrap">{{ row.last_summary_at | local_dt }}</td>
+          <td class="small">
+            <div class="group-delivery">
+              <span>QQ：{{ '开' if group.qq_send_enabled else '关' }}</span>
+              <span>邮件：{{ '开' if group.allow_email else '关' }}</span>
+            </div>
+          </td>
+          <td class="nowrap"><a class="btn small" href="/groups/{{ group.id }}">设置</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">还没有群。请先在 NapCat 中加入群，或在上方手动添加群号。</div>
+  {% endif %}
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

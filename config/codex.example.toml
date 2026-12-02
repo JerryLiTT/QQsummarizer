@@ -1,0 +1,7 @@
+model = "gpt-5.4-mini"
+model_provider = "qq_summary"
+
+[model_providers.qq_summary]
+name = "QQ Summary"
+base_url = "https://api.openai.com/v1"
+wire_api = "responses"

@@ -1,0 +1,36 @@
+[Unit]
+Description=QQSummarizer HTTPS dashboard
+Wants=network-online.target snowluma-qr-viewer.service
+After=network-online.target snowluma-qr-viewer.service
+
+[Service]
+User=qqsummarizer-dashboard
+WorkingDirectory=/opt/qqsummarizer/dashboard
+StateDirectory=qqsummarizer-dashboard
+StateDirectoryMode=0700
+Environment=QQS_ENVIRONMENT=linux
+Environment=QQS_HOST=127.0.0.1
+Environment=QQS_PORT=7788
+Environment=QQS_DATA_DIR=/var/lib/qqsummarizer-dashboard/data
+Environment=QQS_LOG_DIR=/var/lib/qqsummarizer-dashboard/logs
+Environment=QQS_NAPCAT_API_BASE=http://127.0.0.1:3000
+Environment=QQS_NAPCAT_WS_URL=ws://127.0.0.1:3001
+Environment=PYTHONUTF8=1
+UnsetEnvironment=HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+LoadCredential=console-password:/etc/qqsummarizer-dashboard/console-password
+LoadCredential=tls-cert:/etc/qqsummarizer-dashboard/tls-cert
+LoadCredential=tls-key:/etc/qqsummarizer-dashboard/tls-key
+LoadCredential=http-token:/etc/qqsummarizer-lite/onebot-token
+LoadCredential=ws-token:/etc/qqsummarizer-dashboard/onebot-ws-token
+ExecStart=/opt/qqsummarizer/dashboard/venv/bin/python -B -m app.cloud_runtime
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/qqsummarizer-model
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

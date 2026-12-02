@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, quota_bar, csrf %}
+{% block title %}附件下载{% endblock %}
+{% block heading %}附件下载{% endblock %}
+{% block subtitle %}{% if direct_results is not defined %}共 {{ total }} 条附件记录{% else %}已选 {{ direct_results | length }} 个附件{% endif %}{% endblock %}
+
+{% block content %}
+{% if direct_results is defined %}
+<section class="card">
+  <div class="card-head"><h2>QQ 官方下载链接</h2><a class="btn small" href="/media">返回附件列表</a></div>
+  <ul class="attachment-result-list">
+    {% for result in direct_results %}
+    <li>
+      <div>
+        <strong>{{ (result.media.original_filename or ('#' ~ result.id)) if result.media else ('附件 #' ~ result.id) }}</strong>
+        {% if result.media %}<div class="small muted">{{ media_labels.get(result.media.media_type, result.media.media_type) }}</div>{% endif %}
+      </div>
+      {% if result.url %}
+      <a class="btn small" href="{{ result.url }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">从 QQ 下载</a>
+      {% else %}<span class="small muted">{{ '暂无可用直链，附件可能已过期' if result.media else '附件记录不存在' }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% else %}
+<div class="card">
+  <div class="card-head"><h2>存储配额</h2><a class="overview-link" href="/settings#media-storage">附件下载设置</a></div>
+  {{ quota_bar(quota) }}
+  <div class="small muted mt">
+    超过 {{ (quota.trigger_ratio * 100) | round(0) }}% 时自动清理至 {{ (quota.target_ratio * 100) | round(0) }}%；
+    媒体与其他数据均由月度清理任务按保留策略处理。
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" action="/media">
+    <div class="form-grid">
+      <div>
+        <label for="group_id">群</label>
+        <select id="group_id" name="group_id">
+          <option value="">全部群</option>
+          {% for group in groups %}
+          <option value="{{ group.group_id }}" {% if filters.group_id == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="media_type">类型</label>
+        <select id="media_type" name="media_type">
+          <option value="">全部</option>
+          {% for kind, name in media_labels.items() %}
+          <option value="{{ kind }}"{% if filters.media_type == kind %} selected{% endif %}>{{ name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="status">下载状态</label>
+        <select id="status" name="status">
+          <option value="">全部</option>
+          <option value="pending" {% if filters.status == 'pending' %}selected{% endif %}>待下载</option>
+          <option value="downloaded" {% if filters.status == 'downloaded' %}selected{% endif %}>已下载</option>
+          <option value="failed" {% if filters.status == 'failed' %}selected{% endif %}>失败</option>
+          <option value="skipped" {% if filters.status == 'skipped' %}selected{% endif %}>已跳过</option>
+          <option value="deleted" {% if filters.status == 'deleted' %}selected{% endif %}>已删除</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/media">重置</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>统计</h2></div>
+  {% if stats %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类型</th><th>状态</th><th>数量</th><th>合计大小</th></tr></thead>
+      <tbody>
+      {% for item in stats %}
+        <tr>
+          <td>{{ media_labels.get(item.media_type, item.media_type) }}</td>
+          <td>{{ badge(item.status) }}</td>
+          <td>{{ item.count }}</td>
+          <td>{{ item.bytes | size_text }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">没有符合条件的媒体</div>{% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>附件列表</h2><span class="small muted">共 {{ total }} 条</span></div>
+  {% if rows %}
+  {% if direct_enabled %}
+  <form id="media-selection" class="form-actions attachment-selection" method="get" action="/media/downloads">
+    <button type="submit" class="btn primary">获取所选附件的 QQ 直链</button>
+    <span class="small muted">每次最多 50 个。</span>
+  </form>
+  {% endif %}
+  <div class="table-wrap" role="region" aria-label="附件列表" tabindex="0">
+    <table>
+      <thead><tr>{% if direct_enabled %}<th>选择</th>{% endif %}<th>时间</th><th>群</th><th>发送者</th><th>类型</th><th>文件名</th><th>大小</th><th>缓存状态</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for media in rows %}
+        <tr>
+          {% if direct_enabled %}<td><input type="checkbox" form="media-selection" name="media_id" value="{{ media.id }}" aria-label="选择 {{ media.original_filename or ('附件 #' ~ media.id) }}"></td>{% endif %}
+          <td class="nowrap">{{ media.message_time | local_dt }}</td>
+          <td>{{ group_map.get(media.group_id, media.group_id) }}</td>
+          <td>{{ media.sender_name or '-' }}<div class="small muted mono">{{ media.sender_id }}</div></td>
+          <td>{{ media_labels.get(media.media_type, media.media_type) }}</td>
+          <td>
+            {% if not direct_enabled and media.download_status == 'downloaded' %}
+            <a href="/media/{{ media.id }}/file">{{ media.original_filename or media.stored_filename or ('#' ~ media.id) }}</a>
+            {% else %}{{ media.original_filename or '-' }}{% endif %}
+            {% if media.download_error %}<div class="small danger-text">{{ media.download_error }}</div>{% endif %}
+          </td>
+          <td class="nowrap">{{ media.size_bytes | size_text if media.size_bytes else '未知' }}</td>
+          <td>{{ badge(media.download_status) }}</td>
+          <td>
+            <div class="actions">
+              {% if direct_enabled %}<a class="btn small" href="/media/{{ media.id }}/file" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">QQ 直链</a>{% endif %}
+              {% if user.is_admin %}
+              {% if media.download_status != 'downloaded' %}
+              <form method="post" action="/media/{{ media.id }}/retry">
+                {{ csrf(user) }}<button class="btn small" type="submit">{{ '重试缓存' if direct_enabled else '重新下载' }}</button>
+              </form>
+              {% endif %}
+              <form method="post" action="/media/{{ media.id }}/delete">
+                {{ csrf(user) }}
+                <button class="btn small danger" type="submit" data-confirm="删除该媒体文件？数据库状态会同步更新。">删除</button>
+              </form>
+              {% elif not direct_enabled %}<span class="muted small">只读</span>{% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">没有符合条件的媒体</div>{% endif %}
+  {{ pager(request, page, pages) }}
+</div>
+{% endif %}
+{% endblock %}

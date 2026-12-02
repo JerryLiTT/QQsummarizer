@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule QQ group summaries once per minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+Persistent=yes
+Unit=qqsummarizer-lite.service
+
+[Install]
+WantedBy=timers.target

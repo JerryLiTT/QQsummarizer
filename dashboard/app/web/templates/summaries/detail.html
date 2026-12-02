@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% set reader_layout = true %}
+{% from "_macros.html" import badge, csrf, reader_menu, reader_period %}
+{% block title %}总结 #{{ summary.id }}{% endblock %}
+{% block content %}
+<header class="summary-reader-bar">
+  {{ reader_menu() }}
+  <a class="btn reader-icon-button" href="/summaries?group_id={{ summary.group_id | urlencode }}" aria-label="返回群摘要" title="返回群摘要">←</a>
+  <h1 class="summary-title-text">{{ group_name }}</h1>
+  {% if group %}<a class="small summary-group-settings" href="/groups/{{ group.id }}">群设置</a>{% endif %}
+</header>
+<div data-summary-detail data-read-through="{{ summary.id }}" data-csrf="{{ user.csrf_token }}" hidden></div>
+<div class="summary-detail-content" tabindex="0" aria-label="摘要详情">
+<h2 class="summary-title-text summary-detail-period">
+  {{ reader_period(summary.period_start, summary.period_end) }}
+</h2>
+<p class="summary-detail-meta">
+  {{ summary.source_message_count }} 条消息 · v{{ summary.version }}
+  · {{ '云端总结' if summary.cloud_job_id else (summary.ai_provider or '未知 AI') }}
+</p>
+<details class="card summary-detail-info">
+  <summary>基本信息</summary>
+  <div class="card-head">
+    {% if summary.cloud_job_id %}
+    <span class="small muted">云端任务 #{{ summary.cloud_job_id }} · 云端版本 {{ summary.cloud_revision }}</span>
+    {% else %}<span class="small muted">创建于 {{ summary.created_at | local_dt }}（{{ summary.created_by }}）</span>{% endif %}
+  </div>
+  <dl class="kv">
+    {% if not summary.cloud_job_id %}<dt>Prompt 版本</dt>
+    <dd>{% if prompt_version %}v{{ prompt_version.version_number }}（{{ prompt_version.template_name or '自定义' }}）{% else %}-{% endif %}</dd>
+    {% endif %}
+    <dt>总结任务</dt><dd>{{ summary.summary_task_id or '-' }}</dd>
+  </dl>
+  {% if summary.warnings_json %}
+  <div class="notice warn mt">
+    {% for warning in summary.warnings_json %}<div>{{ warning }}</div>{% endfor %}
+  </div>
+  {% endif %}
+</details>
+
+<div class="card summary-short-text">
+  <div class="card-head"><h2>短总结</h2></div>
+  <div class="summary-markdown">{{ summary.short_summary | summary_markdown }}</div>
+</div>
+
+<div class="card summary-long-text">
+  <div class="card-head"><h2>长总结</h2></div>
+  <div class="summary-markdown">{{ summary.long_summary | summary_markdown }}</div>
+  {% if summary.cloud_rendered and summary.cloud_rendered != summary.long_summary %}
+  <details class="mt"><summary>查看云端原文</summary><pre class="summary-text">{{ summary.cloud_rendered }}</pre></details>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>我关注的事情</h2></div>
+  {% if summary.focus_points_json %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>分类</th><th>标题</th><th>说明</th><th>重要程度</th><th>来源消息</th></tr></thead>
+      <tbody>
+      {% for point in summary.focus_points_json %}
+        <tr>
+          <td>{{ point.get('category', '-') }}</td>
+          <td>{{ point.get('title', '-') }}</td>
+          <td>{{ point.get('content', '-') }}</td>
+          <td>{{ badge(point.get('importance', 'low')) }}</td>
+          <td class="small muted">{{ point.get('source_message_ids', []) | join(', ') }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">本周期没有关注事项</div>{% endif %}
+</div>
+
+{% if not summary.cloud_job_id or summary.media_info_json %}<div class="card">
+  <div class="card-head"><h2>媒体统计（数据库计算）</h2></div>
+  {% set media = summary.media_info_json or {} %}
+  <div class="grid three">
+    <div>
+      <h3>图片</h3>
+      {% if media.get('images') %}
+      <ul>{% for item in media.get('images') %}<li>{{ item.sender_name or item.sender_id }}：{{ item.count }} 张</li>{% endfor %}</ul>
+      {% else %}<p class="muted small">无</p>{% endif %}
+    </div>
+    <div>
+      <h3>视频</h3>
+      {% if media.get('videos') %}
+      <ul>{% for item in media.get('videos') %}<li>{{ item.sender_name or item.sender_id }}：{{ item.count }} 个</li>{% endfor %}</ul>
+      {% else %}<p class="muted small">无</p>{% endif %}
+    </div>
+    <div>
+      <h3>文件</h3>
+      {% if media.get('files') %}
+      <ul>{% for item in media.get('files') %}<li>{{ item.sender_name or item.sender_id }}：{{ item.name }}（{{ item.size_bytes | size_text }}）</li>{% endfor %}</ul>
+      {% else %}<p class="muted small">无</p>{% endif %}
+    </div>
+  </div>
+</div>{% endif %}
+
+<div class="grid two">
+  <div class="card">
+    <div class="card-head"><h2>QQ 发送记录</h2><a class="small" href="/qq">全部发送任务</a></div>
+    {% if qq_tasks %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>接收人</th><th>状态</th><th>时间</th></tr></thead>
+        <tbody>
+        {% for task in qq_tasks %}
+          <tr>
+            <td>{{ task.id }}</td>
+            <td class="mono">{{ task.recipient_qq }}</td>
+            <td>{{ badge(task.status) }}</td>
+            <td class="nowrap">{{ task.created_at | local_dt }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty">尚未发送</div>{% endif %}
+    {% if user.is_admin %}
+    <form method="post" action="/summaries/{{ summary.id }}/send-qq" class="inline-form mt">
+      {{ csrf(user) }}
+      <div class="grow">
+        <label>接收人 QQ</label>
+        <input type="text" name="recipient" value="{{ default_recipient }}" inputmode="numeric" placeholder="留空使用默认接收人">
+      </div>
+      <button class="btn primary" type="submit" {% if not qq_enabled %}title="全局 QQ 发送已关闭"{% endif %}>发送 QQ 私信</button>
+    </form>
+    {% if not qq_enabled %}<div class="notice warn mt">全局 QQ 发送开关当前关闭，发送任务会等待开关开启。</div>{% endif %}
+    {% endif %}
+  </div>
+
+  {% if user.is_admin and can_regenerate %}
+  <div class="card">
+    <div class="card-head"><h2>重新生成</h2></div>
+    <p class="small muted">使用相同周期和当前 Prompt 创建新的手动任务，完成后会生成新版本；已有总结不会被覆盖或删除。</p>
+    <form method="post" action="/summaries/{{ summary.id }}/regenerate">
+      {{ csrf(user) }}
+      {% if not cloud_mode %}<div class="form-grid">
+        <div>
+          <label for="provider">AI 服务</label>
+          <select id="provider" name="provider">
+            <option value="auto">自动</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="doubao">豆包</option>
+          </select>
+        </div>
+      </div>{% endif %}
+      <div class="form-actions"><button class="btn primary" type="submit" data-confirm="确认创建重新生成任务？">创建任务</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

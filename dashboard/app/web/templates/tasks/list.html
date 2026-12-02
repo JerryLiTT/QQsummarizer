@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, csrf %}
+{% block title %}{{ '任务队列' if show_backfill else '总结任务' }}{% endblock %}
+{% block heading %}{{ '任务队列' if show_backfill else '总结任务' }}{% endblock %}
+{% block subtitle %}共 {{ total }} 个{{ '总结' if show_backfill else '' }}任务{% if cloud_mode and cloud_status.last_sync_at %} · 云端已同步至 {{ cloud_status.last_sync_at | iso_local }}{% elif not cloud_mode %} · 任务在应用重启后会自动恢复{% endif %}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/tasks">
+    <div class="form-grid">
+      <div>
+        <label for="status">{{ '总结状态' if show_backfill else '状态' }}</label>
+        <select id="status" name="status">
+          <option value="">全部</option>
+          {% for value in (('queued', 'running', 'retrying', 'success', 'failed', 'empty', 'cancelled') if cloud_mode else ('queued', 'running', 'success', 'failed')) %}
+          <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ '已取消' if value == 'cancelled' else status_label(value) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="group_id">群</label>
+        <select id="group_id" name="group_id">
+          <option value="">全部群</option>
+          {% for group in groups %}
+          <option value="{{ group.group_id }}" {% if filters.group_id == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if show_backfill %}
+      <div>
+        <label for="start">补采开始日期</label>
+        <input id="start" type="date" name="start" value="{{ filters.start }}">
+      </div>
+      <div>
+        <label for="end">补采结束日期（含）</label>
+        <input id="end" type="date" name="end" value="{{ filters.end }}">
+      </div>
+      {% endif %}
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/tasks">重置</a>
+    </div>
+  </form>
+  {% if user.is_admin %}
+  <form method="post" action="/tasks/enqueue" class="mt">
+    {{ csrf(user) }}
+    <button class="btn" type="submit">{{ '立即处理云端到期任务' if cloud_mode else '检查到期周期并创建任务' }}</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  {% if show_backfill %}<div class="card-head"><h2>总结任务</h2></div>{% endif %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>群</th><th>周期</th><th>状态</th><th>来源</th><th>AI</th><th>尝试</th><th>{{ '消息 / 分块' if cloud_mode else '分块' }}</th><th>{{ '备注' if cloud_mode else '错误' }}</th><th>{{ '记录时间' if cloud_mode else '创建 / 结束' }}</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for task in rows %}
+        <tr>
+          <td>{% if summary_map.get(task.id) %}<a href="/summaries/{{ summary_map[task.id] }}" title="查看总结">{{ task.id }}</a>{% else %}{{ task.id }}{% endif %}</td>
+          <td>{{ group_map.get(task.group_id, task.group_id) }}</td>
+          <td class="nowrap small">{{ task.period_start | local_dt }}<br>→ {{ task.period_end | local_dt }}</td>
+          <td>
+            {% if task.cloud_state %}<span class="badge {{ status_class(task.status) }}">{{ cloud_job_labels.get(task.cloud_state, task.cloud_state) }}</span>
+            {% if task.cloud_next_at %}<div class="small muted">{{ task.cloud_next_at | local_dt }}</div>{% endif %}
+            {% else %}{{ badge(task.status) }}{% endif %}
+          </td>
+          <td class="small">
+            {% if task.cloud_job_id %}云端 <span class="muted">#{{ task.cloud_job_id }}</span>
+            {% else %}{{ '自动' if task.is_auto else '手动' }}<div class="muted">{{ task.requested_by }}</div>{% endif %}
+          </td>
+          <td class="small">{{ task.ai_provider or '-' }}</td>
+          <td>{{ task.attempt_count }}{% if not task.cloud_job_id %} / {{ task.max_retries }}{% endif %}</td>
+          <td class="small">
+            {% set chunks = chunk_map.get(task.id, {}) %}
+            {% if task.cloud_message_count is not none %}
+              {{ task.cloud_message_count }} 条
+            {% elif chunks %}
+              {% for status, count in chunks.items() %}{{ status_label(status) }} {{ count }}；{% endfor %}
+            {% else %}<span class="muted">-</span>{% endif %}
+          </td>
+          <td class="small danger-text" style="max-width:280px">{{ task.error }}</td>
+          <td class="small nowrap">{{ task.created_at | local_dt }}<br>{{ task.finished_at | local_dt }}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              {% if (cloud_mode and task.cloud_state in cloud_retry_states)
+                 or (not cloud_mode and not task.cloud_job_id and task.status == 'failed') %}
+              <form method="post" action="/tasks/{{ task.id }}/retry">
+                {{ csrf(user) }}<button class="btn small" type="submit">重试</button>
+              </form>
+              {% endif %}
+              {% if (cloud_mode and task.cloud_state in cloud_cancel_states)
+                 or (not cloud_mode and not task.cloud_job_id and task.status == 'queued') %}
+              <form method="post" action="/tasks/{{ task.id }}/cancel">
+                {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="取消排队中的任务？">取消</button>
+              </form>
+              {% endif %}
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="11"><div class="empty">暂无任务</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+
+{% if show_backfill %}
+<div class="card" id="message-backfill">
+  <div class="card-head"><h2>历史补采任务</h2></div>
+  {% if backfill_error %}
+  <div class="flash err">{{ backfill_error }}</div>
+  {% else %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>群</th><th>补采范围</th><th>状态</th><th>进度</th><th>更新时间</th></tr>
+      </thead>
+      <tbody>
+      {% for task in backfill_tasks %}
+        <tr>
+          <td>{{ task.group_name or task.group_id }}</td>
+          <td class="small nowrap">{{ task.from_at | iso_local }}<br>→ {{ task.through_at | iso_local }}</td>
+          <td>
+            {% if task.state == 'complete' %}<span class="badge ok">已完成</span>
+            {% elif task.state == 'retry' %}<span class="badge warn">待重试</span>
+            {% else %}<span class="badge info">待继续</span>{% endif %}
+            {% if task.retry_at %}<div class="small muted">最早重试 {{ task.retry_at | iso_local }}</div>{% endif %}
+            {% if task.error %}<div class="small danger-text">{{ task.error }}</div>{% endif %}
+          </td>
+          <td class="small">
+            补入 {{ task.stored }} 条{% if task.retries %} · 重试 {{ task.retries }} 次{% endif %}
+            {% if task.oldest_at %}<div class="muted">已扫描至 {{ task.oldest_at | iso_local }}</div>{% endif %}
+          </td>
+          <td class="small nowrap">{{ task.updated_at | iso_local }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5"><div class="empty">暂无补采任务</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

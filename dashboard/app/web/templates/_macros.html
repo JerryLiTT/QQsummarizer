@@ -1,0 +1,55 @@
+{# Shared template macros. #}
+
+{% macro csrf(user) -%}
+<input type="hidden" name="csrf_token" value="{{ user.csrf_token }}">
+{%- endmacro %}
+
+{% macro badge(value) -%}
+<span class="badge {{ status_class(value) }}">{{ status_label(value) }}</span>
+{%- endmacro %}
+
+{% macro reader_menu() -%}
+<button type="button" class="btn reader-menu-trigger" data-disclosure data-reader-menu
+        aria-expanded="false" aria-controls="primary-navigation" aria-label="打开导航" title="打开导航" hidden>
+  <span class="reader-menu-icon" aria-hidden="true"></span>
+</button>
+{%- endmacro %}
+
+{% macro reader_period(start, end) -%}
+<time datetime="{{ start | local_input }}">{{ start | local_dt('%Y-%m-%d %H:%M') }}</time>
+<span aria-hidden="true">→</span>
+<time datetime="{{ end | local_input }}">{{ end | local_dt('%H:%M' if (start | local_date) == (end | local_date) else '%Y-%m-%d %H:%M') }}</time>
+{%- endmacro %}
+
+{% macro pager(request, page, pages, drop=()) -%}
+{% if pages and pages > 1 %}
+{% set url = request.url.remove_query_params(drop) if drop else request.url %}
+<div class="pager">
+  {% if page > 1 %}
+  <a class="btn small" href="?{{ url.include_query_params(page=page - 1).query }}">上一页</a>
+  {% endif %}
+  <span class="muted small">第 {{ page }} / {{ pages }} 页</span>
+  {% if page < pages %}
+  <a class="btn small" href="?{{ url.include_query_params(page=page + 1).query }}">下一页</a>
+  {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro checkbox(name, label, checked, disabled=false) -%}
+<label class="check">
+  <input type="checkbox" name="{{ name }}" value="1" {% if checked %}checked{% endif %} {% if disabled %}disabled{% endif %}>
+  {{ label }}
+</label>
+{%- endmacro %}
+
+{% macro quota_bar(quota) -%}
+{% set ratio = (quota.usage_ratio or 0) * 100 %}
+<div class="usage-bar {% if ratio >= 95 %}bad{% elif ratio >= (quota.trigger_ratio or 0.9) * 100 %}warn{% endif %}">
+  <span style="width: {{ [ratio, 100] | min }}%"></span>
+</div>
+<div class="small muted">
+  已用 {{ quota.used_bytes | size_text }} / 配额 {{ quota.quota_bytes | size_text }}（{{ "%.1f" | format(ratio) }}%）
+  · 系统盘剩余 {{ quota.disk_free_bytes | size_text }}
+</div>
+{%- endmacro %}

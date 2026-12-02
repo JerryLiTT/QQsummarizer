@@ -1,0 +1,20 @@
+[Unit]
+Description=Mihomo proxy for QQSummarizer's model requests
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=qqsummarizer-proxy
+StateDirectoryMode=0700
+LoadCredential=mihomo.yaml:/etc/qqsummarizer-lite/mihomo.yaml
+ExecStart=/opt/qqsummarizer/ops/mihomo -d /var/lib/qqsummarizer-proxy -f ${CREDENTIALS_DIRECTORY}/mihomo.yaml
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

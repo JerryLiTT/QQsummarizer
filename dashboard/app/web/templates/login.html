@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+{% from "_appearance.html" import appearance_attrs, appearance_head, brand_mark with context %}
+<html {{ appearance_attrs() }}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 | {{ ui_brand.name }}</title>
+  <meta name="description" content="{{ ui_brand.name }}{% if ui_brand.subtitle %} {{ ui_brand.subtitle }}{% endif %}">
+  {{ appearance_head() }}
+</head>
+<body class="auth-body">
+  <main class="auth-card">
+    <div class="auth-brand">
+      {{ brand_mark() }}
+      <div>
+        <h1>{{ ui_brand.name }}</h1>
+        {% if ui_brand.subtitle %}<div class="small muted">{{ ui_brand.subtitle }}</div>{% endif %}
+      </div>
+    </div>
+    {% if request.query_params.get('msg') == 'logged_out' %}
+    <div class="flash ok" role="status">已安全退出登录。</div>
+    {% endif %}
+    {% if error %}<div class="flash err" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="mb">
+        <label for="username">用户名</label>
+        <input id="username" type="text" name="username" value="{{ username }}" autocomplete="username" autofocus required>
+      </div>
+      <div class="mb">
+        <label for="password">密码</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn primary auth-submit">登录</button>
+    </form>
+    <div class="auth-foot">
+      连续失败次数过多会临时锁定。首次登录请使用安装脚本生成的管理员账号。
+    </div>
+  </main>
+</body>
+</html>

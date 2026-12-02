@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}AI 服务{% endblock %}
+{% block heading %}AI 服务{% endblock %}
+{% block subtitle %}服务器上的 QQ 群摘要任务{% endblock %}
+{% block content %}
+<div class="card">
+  {% if cloud_error %}
+    <div class="flash err">{{ cloud_error }}</div>
+  {% else %}
+    <dl class="kv">
+      <dt>模型</dt><dd>{{ model.name or '待配置' }}</dd>
+      <dt>接入</dt><dd>{{ 'Codex CLI · API Key' if model.interface == 'codex' else model.interface or '待配置' }}</dd>
+      {% if model.reasoning_effort %}<dt>推理强度</dt><dd>{{ efforts.get(model.reasoning_effort, model.reasoning_effort) }}</dd>{% endif %}
+      <dt>摘要服务</dt><dd><span class="badge {{ 'ok' if model.enabled else 'muted' }}">{{ '已启用' if model.enabled else '已停用' }}</span></dd>
+    </dl>
+    {% if user.is_admin %}
+    <form method="post" action="/tasks/enqueue" class="form-actions">
+      {{ csrf(user) }}
+      <button class="btn primary" type="submit">立即处理到期任务</button>
+    </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% if user.is_admin and editable and not cloud_error %}
+<section class="card settings-fields">
+  <div class="card-head"><h2>模型设置</h2></div>
+  <form method="post" action="/ai/model-settings">
+    {{ csrf(user) }}
+    <div class="settings-row">
+      <label for="cloud-model-name">模型名称</label>
+      <input type="text" id="cloud-model-name" name="name" required maxlength="128"
+             spellcheck="false" value="{{ model.name or '' }}">
+    </div>
+    <div class="settings-row">
+      <label for="cloud-model-effort">推理强度</label>
+      <select id="cloud-model-effort" name="reasoning_effort">
+        {% for value, label in efforts.items() %}
+        <option value="{{ value }}"{% if value == model.reasoning_effort %} selected{% endif %}>{{ label }}（{{ value }}）</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="settings-row">
+      <label for="cloud-model-key">API Key</label>
+      <div>
+        <input id="cloud-model-key" type="password" name="api_key" autocomplete="new-password"
+               maxlength="2048" aria-describedby="cloud-model-key-hint">
+        <p id="cloud-model-key-hint" class="small muted mt">{{ '已设置专用 API Key' if model.custom_key else '使用服务器现有凭据' }}。留空保留当前凭据。</p>
+      </div>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">保存模型设置</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

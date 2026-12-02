@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% set reader_layout = true %}
+{% from "_macros.html" import pager, reader_menu, reader_period %}
+{% block title %}总结历史{% endblock %}
+
+{% block content %}
+{% set navigation_url = request.url.remove_query_params(['view', 'page', 'group_id']) %}
+<div class="summary-reader{% if filters.group_id %} has-selection{% endif %}" data-summary-reader
+     data-csrf="{{ user.csrf_token }}"{% if read_through %} data-read-through="{{ read_through }}"{% endif %}>
+  <header class="summary-reader-bar">
+    {{ reader_menu() }}
+    {% if filters.group_id %}
+    <a class="btn reader-icon-button summary-mobile-back" aria-label="返回群聊" title="返回群聊"
+       href="/summaries{% if navigation_url.query %}?{{ navigation_url.query }}{% endif %}">←</a>
+    <button class="btn reader-icon-button summary-toggle-channels" type="button" data-summary-toggle
+            aria-controls="summary-channels" aria-expanded="true" aria-label="收起群列表" title="收起群列表" hidden>
+      <span class="summary-pane-icon" aria-hidden="true"></span>
+    </button>
+    {% endif %}
+    <h1 class="summary-title-text">{{ group_map.get(filters.group_id, filters.group_id) if filters.group_id else '群聊' }}</h1>
+    {% if filters.group_id %}
+    <a class="small summary-refresh" href="?{{ request.url.remove_query_params('page').query }}" hidden>有新摘要，刷新</a>
+    <span class="small muted summary-count" title="共 {{ total }} 条摘要">{{ total }} 条</span>
+    {% endif %}
+    <details class="summary-search" data-summary-search{% if filtered %} data-filtered{% endif %}>
+        <summary class="btn reader-icon-button summary-search-toggle" aria-label="{{ '搜索摘要，已筛选' if filtered else '搜索摘要' }}" title="{{ '搜索摘要，已筛选' if filtered else '搜索摘要' }}"><span aria-hidden="true"></span></summary>
+        <form class="summary-search-form" method="get" action="/summaries" role="search">
+          <label for="group_id">搜索范围</label>
+          <select id="group_id" name="group_id">
+            <option value="">全部群</option>
+            {% for key, name in group_map.items() %}
+            <option value="{{ key }}"{% if filters.group_id == key %} selected{% endif %}>{{ name }}</option>
+            {% endfor %}
+          </select>
+          <label for="keyword">内容关键词</label>
+          <input id="keyword" name="keyword" type="search" value="{{ filters.keyword }}">
+          <label for="start">开始日期</label>
+          <input id="start" name="start" type="date" value="{{ filters.start }}">
+          <label for="end">结束日期（含）</label>
+          <input id="end" name="end" type="date" value="{{ filters.end }}">
+          <div class="form-actions">
+            <button class="btn primary" type="submit">搜索</button>
+            <a class="btn" href="{{ '/summaries?group_id=' ~ (filters.group_id | urlencode) if filters.group_id else '/summaries' }}">清除筛选</a>
+          </div>
+        </form>
+    </details>
+  </header>
+  {% if error %}<p class="flash err summary-reader-error" role="alert">{{ error }}</p>{% endif %}
+  <aside class="summary-channels" id="summary-channels" aria-label="摘要群列表">
+    <nav class="summary-channel-list" aria-label="选择群聊">
+      {% for group in group_cards %}
+      <a class="summary-channel" data-group-id="{{ group.group_id }}"
+         href="?{{ navigation_url.include_query_params(group_id=group.group_id).query }}"
+         {% if group.group_id == filters.group_id %}aria-current="page"{% endif %}>
+        <span class="summary-channel-name">
+          {{ group.name }}
+          <span class="summary-unread" title="有未读摘要" aria-label="有未读摘要"{% if group.group_id not in unread_groups %} hidden{% endif %}></span>
+        </span>
+        {% if group.latest %}
+        <span class="summary-channel-meta">{{ group.latest.period_end | local_dt('%m-%d %H:%M') }} · {{ group.latest.source_message_count }} 条消息</span>
+        {% else %}
+        <span class="summary-channel-meta">{{ '无匹配摘要' if filtered else '暂无摘要' }}</span>
+        {% endif %}
+      </a>
+      {% else %}
+      <p class="empty">{{ '没有符合条件的群' if filtered else '暂无群聊' }}</p>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div class="summary-resizer" data-summary-resizer role="separator" aria-label="调整群列表宽度"
+       aria-controls="summary-channels" aria-orientation="vertical" aria-valuemin="148"
+       aria-valuemax="420" aria-valuenow="220" tabindex="0" hidden></div>
+  <section class="summary-reading" aria-label="群摘要">
+    {% if filters.group_id %}
+    <div class="summary-stream" tabindex="0" aria-label="摘要内容">
+      {% for summary in rows %}
+      <article class="summary-stream-item" id="summary-{{ summary.id }}">
+        <header class="summary-entry-head">
+          <h3 class="summary-title-text">{{ reader_period(summary.period_start, summary.period_end) }}</h3>
+          <span class="summary-channel-meta">{{ summary.source_message_count }} 条消息 · v{{ summary.version }}</span>
+          <a class="summary-detail-link small" href="/summaries/{{ summary.id }}">详情</a>
+        </header>
+        {% if summary.short_summary %}
+        <section class="summary-entry-section summary-short-text">
+          <h4>短总结</h4>
+          <div class="summary-markdown">{{ summary.short_summary | summary_markdown }}</div>
+        </section>
+        {% endif %}
+        {% if summary.long_summary and summary.long_summary != summary.short_summary %}
+        <section class="summary-entry-section summary-long-text">
+          <h4>长总结</h4>
+          <div class="summary-markdown">{{ summary.long_summary | summary_markdown }}</div>
+        </section>
+        {% endif %}
+        {% if summary.focus_points_json %}
+        <section class="summary-entry-section">
+          <h4>特别关注</h4>
+          <ul class="summary-focus">
+            {% for point in summary.focus_points_json %}
+            <li><strong>{{ point.get('title') or point.get('category') or '关注事项' }}</strong>
+            {% if point.get('content') %}<div class="summary-markdown">{{ point['content'] | summary_markdown }}</div>{% endif %}</li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endif %}
+      </article>
+      {% else %}
+      <p class="empty">暂无符合条件的摘要</p>
+      {% endfor %}
+      {{ pager(request, page, pages, drop=('view',)) }}
+    </div>
+    {% else %}
+    <div class="summary-stream summary-no-selection">选择一个群聊查看摘要</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

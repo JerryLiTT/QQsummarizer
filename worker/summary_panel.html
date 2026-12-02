@@ -1,0 +1,136 @@
+<style>
+  #q{max-width:100%;height:auto}
+  #qq-summary-panel{width:min(640px,100%);box-sizing:border-box;margin:24px auto 0;padding:16px 20px;text-align:left;border:1px solid #333;border-radius:10px;background:#191919}
+  #qq-summary-panel h3{margin:0}
+  #qq-summary-panel p{margin:6px 0}
+  #qq-summary-panel fieldset{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:12px 0 4px;padding:0;border:0}
+  #qq-summary-panel input[type=number]{width:6rem;padding:6px;border:1px solid #555;border-radius:4px;background:#111;color:#ddd;font:inherit}
+  #qq-summary-panel input[type=checkbox]{accent-color:#60a5fa;margin-right:5px}
+  #qq-summary-panel button{margin:0;padding:7px 12px}
+  #qq-summary-panel button:disabled{opacity:.55;cursor:default}
+  #qq-summary-panel details{margin-top:12px}
+  #qq-summary-panel summary{color:#93c5fd;cursor:pointer}
+  #qq-summary-panel ul{margin:6px 0;max-height:220px;overflow:auto;padding-left:1.4em;overflow-wrap:anywhere}
+  #summary-action{min-height:1.7em;color:#93c5fd}
+</style>
+<section id="qq-summary-panel" aria-labelledby="qq-summary-title">
+  <h3 id="qq-summary-title">QQ 群摘要 · 群列表</h3>
+  <p id="summary-roster-status">正在读取群列表…</p>
+  <form id="summary-refresh-form">
+    <fieldset id="summary-controls" disabled>
+      <label><input id="summary-refresh-enabled" type="checkbox">自动刷新</label>
+      <label>刷新间隔 <input id="summary-refresh-minutes" type="number" min="1" max="525600" step="1" required> 分钟</label>
+      <button type="submit">保存设置</button>
+      <button type="button" class="g" id="summary-refresh-now">立即刷新</button>
+    </fieldset>
+  </form>
+  <p id="summary-action" role="status"></p>
+  <details>
+    <summary>查看群列表</summary>
+    <ul id="summary-roster-groups"></ul>
+  </details>
+</section>
+<script>
+(() => {
+  const form = document.getElementById("summary-refresh-form");
+  const controls = document.getElementById("summary-controls");
+  const enabled = document.getElementById("summary-refresh-enabled");
+  const minutes = document.getElementById("summary-refresh-minutes");
+  const refresh = document.getElementById("summary-refresh-now");
+  const status = document.getElementById("summary-roster-status");
+  const groupList = document.getElementById("summary-roster-groups");
+  const action = document.getElementById("summary-action");
+  const endpoint = "/summary/roster";
+  const date = new Intl.DateTimeFormat("zh-CN", {month: "numeric", day: "numeric",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Asia/Shanghai"});
+  let loaded = false;
+  let busy = false;
+
+  async function request(path = "", body) {
+    const options = {cache: "no-store", credentials: "same-origin"};
+    if (body !== undefined) {
+      options.method = "POST";
+      options.headers = {"Content-Type": "application/json"};
+      options.body = JSON.stringify(body);
+    }
+    const response = await fetch(endpoint + path, options);
+    if (response.status === 401) throw new Error("请重新登录控制台");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "控制台请求未成功");
+    return data;
+  }
+
+  function showSettings(settings) {
+    enabled.checked = settings.enabled;
+    minutes.value = settings.interval_minutes;
+  }
+
+  function showRoster(data) {
+    const lastSuccess = data.last_success_at;
+    const attempt = data.last_attempt;
+    const parts = [data.groups.length + " 个群"];
+    parts.push(lastSuccess ? "上次刷新成功 " + date.format(lastSuccess * 1000) : "等待首次刷新");
+    if (attempt && !attempt.ok) parts.push("最近刷新失败 · " + attempt.error);
+    status.textContent = parts.join(" ｜ ");
+    groupList.replaceChildren(...data.groups.map(group => {
+      const item = document.createElement("li");
+      item.textContent = group.title === group.group_id ? group.group_id : group.title + "（" + group.group_id + "）";
+      return item;
+    }));
+  }
+
+  async function readRoster() {
+    if (busy) return;
+    try {
+      const data = await request();
+      if (busy) return;
+      showRoster(data);
+      if (!loaded) {
+        showSettings(data.settings);
+        controls.disabled = false;
+        loaded = true;
+      }
+    } catch (error) {
+      if (!busy) status.textContent = loaded ? "暂时读不到最新群列表" : error.message;
+    }
+  }
+
+  async function perform(task) {
+    busy = true;
+    controls.disabled = true;
+    try {
+      await task();
+    } catch (error) {
+      action.textContent = error.message;
+    } finally {
+      busy = false;
+      controls.disabled = false;
+    }
+  }
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const settings = {enabled: enabled.checked, interval_minutes: minutes.valueAsNumber};
+    perform(async () => {
+      action.textContent = "正在保存…";
+      const data = await request("/settings", settings);
+      showSettings(data.settings);
+      action.textContent = "刷新设置已保存";
+    });
+  });
+
+  refresh.addEventListener("click", () => perform(async () => {
+    action.textContent = "正在刷新群列表…";
+    try {
+      await request("/refresh", {});
+      action.textContent = "群列表已刷新";
+    } finally {
+      const data = await request().catch(() => null);
+      if (data) showRoster(data);
+    }
+  }));
+
+  readRoster();
+  setInterval(() => { if (!document.hidden) readRoster(); }, 30000);
+})();
+</script>

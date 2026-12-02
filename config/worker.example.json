@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "auto_discover": true,
+  "onebot_url": "http://127.0.0.1:3000",
+  "roster_refresh": {"enabled": true, "interval_minutes": 15},
+  "defaults": {"enabled": true, "interval_minutes": 60, "delivery": "archive"},
+  "groups": {},
+  "model": {"interface": "codex", "name": "gpt-5.4-mini"}
+}
