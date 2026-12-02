@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, csrf %}
+{% block title %}AI 服务{% endblock %}
+{% block heading %}AI 服务{% endblock %}
+{% block subtitle %}DeepSeek 网页优先，豆包网页兜底 · 登录状态需人工确认{% endblock %}
+
+{% block content %}
+{% if status.paused %}
+<div class="notice danger mb">自动 AI 任务已暂停：{{ status.paused_reason }}</div>
+{% endif %}
+{% if not status.browser_available %}
+<div class="notice warn mb">
+  浏览器不可用：{{ status.browser_error or '尚未启动' }}。请运行安装脚本安装 Chromium 后重试。
+</div>
+{% endif %}
+
+<div class="grid two">
+  {% for name, info in status.providers.items() %}
+  <div class="card">
+    <div class="card-head">
+      <h2>{{ info.display_name }}</h2>
+      {{ badge(info.status) }}
+    </div>
+    <dl class="kv">
+      <dt>最近检查</dt><dd>{{ info.last_checked_at | iso_local }}</dd>
+      <dt>最近成功</dt><dd>{{ info.last_success_at | iso_local }}</dd>
+      <dt>最近失败</dt><dd>{{ info.last_failure_at | iso_local }}</dd>
+      <dt>检查地址</dt><dd class="mono small">{{ info.checked_url or '-' }}</dd>
+      <dt>错误</dt><dd class="danger-text">{{ info.last_error or '-' }}</dd>
+    </dl>
+    {% if user.is_admin %}
+    <div class="form-actions">
+      <form method="post" action="/ai/{{ name }}/open-login">
+        {{ csrf(user) }}
+        <button class="btn primary" type="submit" {% if not status.browser_available %}disabled{% endif %}>打开登录窗口</button>
+      </form>
+      <form method="post" action="/ai/{{ name }}/check-login">
+        {{ csrf(user) }}
+        <input type="hidden" name="manual" value="1">
+        <button class="btn" type="submit" {% if not status.browser_available %}disabled{% endif %}>我已完成登录</button>
+      </form>
+      <form method="post" action="/ai/{{ name }}/check-login">
+        {{ csrf(user) }}
+        <button class="btn" type="submit" {% if not status.browser_available %}disabled{% endif %}>检查登录状态</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>浏览器与自动任务</h2></div>
+  <dl class="kv">
+    <dt>浏览器池</dt>
+    <dd>{% if status.browser_available %}<span class="badge ok">已启动</span>{% else %}<span class="badge bad">不可用</span>{% endif %}</dd>
+    <dt>自动任务</dt>
+    <dd>{% if status.paused %}<span class="badge bad">已暂停</span>{% else %}<span class="badge ok">运行中</span>{% endif %}</dd>
+    <dt>最大并发页面</dt><dd>{{ config.max_browser_pages }}</dd>
+    <dt>页面超时</dt><dd>{{ config.page_timeout }} 秒</dd>
+    <dt>回复超时</dt><dd>{{ config.reply_timeout }} 秒</dd>
+    <dt>重试次数</dt><dd>DeepSeek {{ config.deepseek_max_retries }} 次 · 豆包 {{ config.doubao_max_retries }} 次</dd>
+    <dt>DeepSeek 地址</dt><dd class="mono small">{{ config.deepseek_url }}</dd>
+    <dt>豆包地址</dt><dd class="mono small">{{ config.doubao_url }}</dd>
+  </dl>
+  {% if user.is_admin %}
+  <div class="form-actions">
+    <form method="post" action="/ai/browser/start">
+      {{ csrf(user) }}
+      <button class="btn" type="submit">启动 / 重启浏览器池</button>
+    </form>
+    {% if status.paused %}
+    <form method="post" action="/ai/resume">
+      {{ csrf(user) }}
+      <button class="btn primary" type="submit" data-confirm="确认已经手动完成登录，并恢复自动任务？">恢复自动任务</button>
+    </form>
+    {% endif %}
+  </div>
+  <form method="post" action="/ai/test" class="inline-form mt">
+    {{ csrf(user) }}
+    <div class="grow">
+      <label for="provider">连通性测试</label>
+      <select id="provider" name="provider">
+        <option value="">自动选择</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="doubao">豆包</option>
+      </select>
+    </div>
+    <button class="btn" type="submit" {% if not status.browser_available %}disabled{% endif %}>发送测试提示</button>
+  </form>
+  {% endif %}
+  <div class="notice mt">
+    登录、验证码均需由管理员在浏览器窗口中手动完成，系统不会绕过任何登录或人机验证。
+    登录窗口使用程序专用配置（<span class="mono">storage/browser_profiles</span>），与您日常浏览器互不共享：
+    请在本页点击「打开登录窗口」，在弹出的窗口内完成扫码/短信登录，再点「我已完成登录」。
+    如果 AI 网页未返回有效结果，总结任务会标记失败，不会伪造成功。
+  </div>
+</div>
+{% endblock %}

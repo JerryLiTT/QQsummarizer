@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}管理后台{% endblock %} · QQSummarizer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+{% from "_macros.html" import csrf %}
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">Q</div>
+      <div>
+        <strong>QQSummarizer</strong>
+        <small>群聊总结管理后台</small>
+      </div>
+    </div>
+    <div class="nav-section">内容</div>
+    <nav>
+      <a href="/" class="{{ 'active' if active == 'dashboard' else '' }}">概览</a>
+      <a href="/groups" class="{{ 'active' if active == 'groups' else '' }}">群管理</a>
+      <a href="/messages" class="{{ 'active' if active == 'messages' else '' }}">消息记录</a>
+      <a href="/recalls" class="{{ 'active' if active == 'recalls' else '' }}">撤回记录</a>
+      <a href="/media" class="{{ 'active' if active == 'media' else '' }}">媒体文件</a>
+      <a href="/summaries" class="{{ 'active' if active == 'summaries' else '' }}">总结历史</a>
+      <a href="/tasks" class="{{ 'active' if active == 'tasks' else '' }}">总结任务</a>
+    </nav>
+    <div class="nav-section">发送</div>
+    <nav>
+      <a href="/qq" class="{{ 'active' if active == 'qq' else '' }}">QQ 发送</a>
+      <a href="/email" class="{{ 'active' if active == 'email' else '' }}">邮件订阅</a>
+    </nav>
+    <div class="nav-section">系统</div>
+    <nav>
+      <a href="/ai" class="{{ 'active' if active == 'ai' else '' }}">AI 服务</a>
+      <a href="/logs" class="{{ 'active' if active == 'logs' else '' }}">日志与审计</a>
+      <a href="/settings" class="{{ 'active' if active == 'settings' else '' }}">系统设置</a>
+      {% if user.is_admin %}
+      <a href="/users" class="{{ 'active' if active == 'users' else '' }}">用户管理</a>
+      {% endif %}
+    </nav>
+    <div class="sidebar-foot">
+      管理面板仅监听内网/VPN 地址，请勿直接暴露到公网。<br>
+      当前角色：{{ '管理员' if user.is_admin else '只读' }}
+    </div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <h1>{% block heading %}{% endblock %}</h1>
+        <div class="subtitle">{% block subtitle %}{% endblock %}</div>
+      </div>
+      <div class="userbox">
+        <span>{{ user.username }}</span>
+        <span class="badge {{ 'info' if user.is_admin else 'muted' }}">{{ '管理员' if user.is_admin else '只读' }}</span>
+        <form method="post" action="/logout">
+          {{ csrf(user) }}
+          <button type="submit" class="btn small">退出登录</button>
+        </form>
+      </div>
+    </div>
+    {% set flash_msg = request.query_params.get('msg') %}
+    {% set flash_err = request.query_params.get('err') %}
+    {% if flash_msg %}<div class="flash ok">{{ flash_msg }}</div>{% endif %}
+    {% if flash_err %}<div class="flash err">{{ flash_err }}</div>{% endif %}
+    {% block content %}{% endblock %}
+    <footer class="foot">QQSummarizer · 所有业务配置均保存在本地数据库，密钥与 Token 不会显示在页面或日志中。</footer>
+  </main>
+</div>
+<script src="/static/admin.js" defer></script>
+</body>
+</html>

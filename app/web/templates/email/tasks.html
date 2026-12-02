@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager %}
+{% block title %}邮件任务{% endblock %}
+{% block heading %}邮件任务{% endblock %}
+{% block subtitle %}共 {{ total }} 个任务{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/email/tasks" class="inline-form">
+    <div class="grow">
+      <label for="status">状态</label>
+      <select id="status" name="status">
+        <option value="">全部</option>
+        {% for value in ('queued', 'sending', 'graph_accepted', 'retrying', 'failed') %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ status_label(value) }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn primary" type="submit">筛选</button>
+    <a class="btn" href="/email/tasks">重置</a>
+    <a class="btn" href="/email">返回邮件页</a>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>订阅</th><th>周期</th><th>主题</th><th>状态</th><th>重试</th><th>错误</th><th>创建 / 接受</th></tr></thead>
+      <tbody>
+      {% for task in rows %}
+        <tr>
+          <td><a href="/email/tasks/{{ task.id }}">{{ task.id }}</a></td>
+          <td>{{ subscription_map.get(task.subscription_id, task.subscription_id) }}</td>
+          <td class="small nowrap">{{ task.period_start | local_dt }}<br>→ {{ task.period_end | local_dt }}</td>
+          <td class="small">{{ task.subject }}</td>
+          <td>{{ badge(task.status) }}</td>
+          <td>{{ task.retry_count }} / {{ task.max_retries }}</td>
+          <td class="small danger-text" style="max-width:260px">{{ task.last_error }}</td>
+          <td class="small nowrap">{{ task.created_at | local_dt }}<br>{{ task.graph_accepted_at | local_dt }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="8"><div class="empty">暂无邮件任务</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

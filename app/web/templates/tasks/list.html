@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, csrf %}
+{% block title %}总结任务{% endblock %}
+{% block heading %}总结任务{% endblock %}
+{% block subtitle %}共 {{ total }} 个任务 · 任务在应用重启后会自动恢复{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/tasks">
+    <div class="form-grid">
+      <div>
+        <label for="status">状态</label>
+        <select id="status" name="status">
+          <option value="">全部</option>
+          {% for value in ('queued', 'running', 'success', 'failed') %}
+          <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ status_label(value) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="group_id">群</label>
+        <select id="group_id" name="group_id">
+          <option value="">全部群</option>
+          {% for group in groups %}
+          <option value="{{ group.group_id }}" {% if filters.group_id == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/tasks">重置</a>
+    </div>
+  </form>
+  {% if user.is_admin %}
+  <form method="post" action="/tasks/enqueue" class="mt">
+    {{ csrf(user) }}
+    <button class="btn" type="submit">检查到期周期并创建任务</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>#</th><th>群</th><th>周期</th><th>状态</th><th>来源</th><th>AI</th><th>尝试</th><th>分块</th><th>错误</th><th>创建 / 结束</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for task in rows %}
+        <tr>
+          <td>{{ task.id }}</td>
+          <td>{{ group_map.get(task.group_id, task.group_id) }}</td>
+          <td class="nowrap small">{{ task.period_start | local_dt }}<br>→ {{ task.period_end | local_dt }}</td>
+          <td>{{ badge(task.status) }}</td>
+          <td class="small">
+            {{ '自动' if task.is_auto else '手动' }}
+            <div class="muted">{{ task.requested_by }}</div>
+          </td>
+          <td class="small">{{ task.ai_provider or '-' }}</td>
+          <td>{{ task.attempt_count }} / {{ task.max_retries }}</td>
+          <td class="small">
+            {% set chunks = chunk_map.get(task.id, {}) %}
+            {% if chunks %}
+              {% for status, count in chunks.items() %}{{ status_label(status) }} {{ count }}；{% endfor %}
+            {% else %}<span class="muted">-</span>{% endif %}
+          </td>
+          <td class="small danger-text" style="max-width:280px">{{ task.error }}</td>
+          <td class="small nowrap">{{ task.created_at | local_dt }}<br>{{ task.finished_at | local_dt }}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              {% if task.status == 'failed' %}
+              <form method="post" action="/tasks/{{ task.id }}/retry">
+                {{ csrf(user) }}<button class="btn small" type="submit">重试</button>
+              </form>
+              {% elif task.status == 'queued' %}
+              <form method="post" action="/tasks/{{ task.id }}/cancel">
+                {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="取消排队中的任务？">取消</button>
+              </form>
+              {% endif %}
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="11"><div class="empty">暂无任务</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

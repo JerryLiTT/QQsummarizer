@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+
+.env
+storage/
+logs/
+napcat/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+/frontend-release-*/
+/$root/
+*.sqlite*

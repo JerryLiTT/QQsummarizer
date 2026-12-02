@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · QQSummarizer</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/admin.css">
+</head>
+<body class="auth-body">
+  <div class="auth-card error-card">
+    <div class="auth-brand">
+      <div class="logo">Q</div>
+      <div>
+        <h1>{{ title }}</h1>
+        <div class="small muted">HTTP {{ status_code }}</div>
+      </div>
+    </div>
+    <div class="flash err">{{ message }}</div>
+    <div class="form-actions">
+      <a class="btn primary" href="/">返回首页</a>
+      <a class="btn" href="/login">重新登录</a>
+    </div>
+  </div>
+</body>
+</html>

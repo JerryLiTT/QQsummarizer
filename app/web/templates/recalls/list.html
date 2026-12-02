@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager %}
+{% block title %}撤回记录{% endblock %}
+{% block heading %}撤回记录{% endblock %}
+{% block subtitle %}共 {{ total }} 条 · 撤回消息的原始内容永久保留{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/recalls" class="inline-form">
+    <div class="grow">
+      <label for="group_id">群</label>
+      <select id="group_id" name="group_id">
+        <option value="">全部群</option>
+        {% for group in groups %}
+        <option value="{{ group.group_id }}" {% if selected_group == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="btn primary" type="submit">筛选</button>
+    <a class="btn" href="/recalls">重置</a>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>撤回时间</th><th>群</th><th>发送者</th><th>原发送时间</th><th>原始内容</th><th>原始消息</th></tr></thead>
+      <tbody>
+      {% for recall in rows %}
+        <tr>
+          <td class="nowrap">{{ recall.recall_time | local_dt }}</td>
+          <td>{{ group_map.get(recall.group_id, recall.group_id) }}</td>
+          <td>{{ recall.sender_name or '-' }}<div class="small muted mono">{{ recall.sender_id }}</div></td>
+          <td class="nowrap">{{ recall.original_time | local_dt }}</td>
+          <td style="max-width:420px">{{ recall.original_message_content or '<空>' }}</td>
+          <td><details><summary>查看</summary><pre class="code">{{ recall.original_raw_message }}</pre></details></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6"><div class="empty">暂无撤回记录</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}邮件预览{% endblock %}
+{% block heading %}邮件预览{% endblock %}
+{% block subtitle %}订阅 #{{ subscription_id }} · {{ start_text }} → {{ end_text }} · {{ preview.total_messages }} 条消息 / {{ preview.active_group_count }} 个有消息的群{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>主题</h2>
+    <a class="btn small" href="/email">返回邮件页</a>
+  </div>
+  <p class="mono">{{ preview.subject }}</p>
+  <div class="grid two mt">
+    <div>
+      <h3>收件人</h3>
+      <div class="small">
+        <div>To：{{ preview.recipients.get('to', []) | join(', ') or '-' }}</div>
+        <div>CC：{{ preview.recipients.get('cc', []) | join(', ') or '-' }}</div>
+        <div>BCC：{{ preview.recipients.get('bcc', []) | join(', ') or '-' }}</div>
+      </div>
+    </div>
+    <div>
+      <h3>群状态</h3>
+      <div class="small">
+        {% for group in preview.groups %}
+        <div>{{ group.group_name }}：{{ status_label(group.state) }}（{{ group.message_count }} 条）
+          {% for note in group.failure_notes %}<span class="danger-text">{{ note }}</span>{% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>HTML 正文</h2><span class="small muted">仅用于预览，发送时会重新生成</span></div>
+  <iframe class="email-preview" src="{{ content_url }}" title="邮件正文预览" sandbox></iframe>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>纯文本版本</h2></div>
+  <pre class="summary-text">{{ preview.body_text }}</pre>
+</div>
+{% endblock %}

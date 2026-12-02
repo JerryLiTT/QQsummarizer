@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, csrf %}
+{% block title %}{{ group.group_name or group.group_id }}{% endblock %}
+{% block heading %}{{ group.group_name or group.group_id }}{% endblock %}
+{% block subtitle %}群号 {{ group.group_id }} · 历史消息 {{ total_messages }} 条 · 当前周期 {{ current_period_count }} 条{% endblock %}
+
+{% block content %}
+<div class="grid two">
+  <div class="card">
+    <div class="card-head">
+      <h2>当前周期</h2>
+      <span class="badge info">{{ current_period.start | local_dt }} → {{ current_period.end | local_dt }}</span>
+    </div>
+    <dl class="kv">
+      <dt>周期长度</dt><dd>{{ group.summary_period_minutes }} 分钟（按北京时间零点对齐）</dd>
+      <dt>最近总结</dt>
+      <dd>
+        {% if last_summary %}
+        <a href="/summaries/{{ last_summary.id }}">{{ last_summary.period_start | local_dt }} → {{ last_summary.period_end | local_dt }}</a>
+        <span class="small muted">v{{ last_summary.version }} · {{ last_summary.created_at | local_dt }}</span>
+        {% else %}<span class="muted">暂无</span>{% endif %}
+      </dd>
+      <dt>采集状态</dt>
+      <dd>{% if group.enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}
+        · 总结 {% if group.summary_enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}</dd>
+      <dt>最近消息</dt>
+      <dd>{% if group.last_seen_message_at %}{{ group.last_seen_message_at | local_dt }}
+        {% else %}<span class="muted">尚未收到消息（只采集启用后的新消息）</span>{% endif %}</dd>
+      <dt>发送</dt>
+      <dd>QQ {{ '启用' if group.qq_send_enabled else '停用' }} · 邮件 {{ '允许' if group.allow_email else '不允许' }}</dd>
+    </dl>
+  </div>
+
+  {% if user.is_admin %}
+  <div class="card">
+    <div class="card-head"><h2>手动总结</h2></div>
+    <form method="post" action="/groups/{{ group.id }}/summarize">
+      {{ csrf(user) }}
+      <div class="form-grid">
+        <div>
+          <label for="period_start">开始时间（本地）</label>
+          <input id="period_start" type="datetime-local" name="period_start" value="{{ default_start | local_input }}" required>
+        </div>
+        <div>
+          <label for="period_end">结束时间（本地）</label>
+          <input id="period_end" type="datetime-local" name="period_end" value="{{ default_end | local_input }}" required>
+        </div>
+        <div>
+          <label for="provider">AI 服务</label>
+          <select id="provider" name="provider">
+            <option value="auto">自动（按配置顺序）</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="doubao">豆包</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn primary" type="submit">创建总结任务</button>
+        <span class="small muted">默认填入上一个完整周期。任务进入队列后可在“总结任务”中查看。</span>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if user.is_admin %}
+<div class="card">
+  <div class="card-head"><h2>群设置</h2></div>
+  <form method="post" action="/groups/{{ group.id }}">
+    {{ csrf(user) }}
+    <div class="form-grid">
+      <div>
+        <label for="group_name">群名称</label>
+        <input id="group_name" type="text" name="group_name" value="{{ group.group_name }}" maxlength="255" required>
+      </div>
+      <div>
+        <label for="summary_period_minutes">总结周期（分钟）</label>
+        <input id="summary_period_minutes" type="number" name="summary_period_minutes" value="{{ group.summary_period_minutes }}" min="1" max="1440" required>
+      </div>
+      <div>
+        <label for="priority">优先级（数字越小越优先）</label>
+        <input id="priority" type="number" name="priority" value="{{ group.priority }}" min="0" max="9999">
+      </div>
+    </div>
+    <div class="checkbox-grid mt">
+      <label class="check"><input type="checkbox" name="enabled" value="1" {% if group.enabled %}checked{% endif %}> 启用消息采集</label>
+      <label class="check"><input type="checkbox" name="summary_enabled" value="1" {% if group.summary_enabled %}checked{% endif %}> 启用自动总结</label>
+      <label class="check"><input type="checkbox" name="include_self_messages" value="1" {% if group.include_self_messages %}checked{% endif %}> 总结包含机器人自己的消息</label>
+      <label class="check"><input type="checkbox" name="qq_send_enabled" value="1" {% if group.qq_send_enabled %}checked{% endif %}> 生成后自动发送 QQ 私信</label>
+      <label class="check"><input type="checkbox" name="allow_email" value="1" {% if group.allow_email %}checked{% endif %}> 允许进入邮件订阅</label>
+    </div>
+    <div class="form-actions"><button class="btn primary" type="submit">保存群设置</button></div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-head">
+    <h2>Prompt 模板</h2>
+    <span class="small muted">
+      {% if current_version %}当前 v{{ current_version.version_number }}（{{ current_version.template_name or '自定义' }}，{{ current_version.created_at | local_dt }}）{% else %}尚未创建版本{% endif %}
+    </span>
+  </div>
+  {% if user.is_admin %}
+  <form method="post" action="/groups/{{ group.id }}/prompt">
+    {{ csrf(user) }}
+    <div class="form-grid">
+      <div class="full">
+        <label for="template_name">模板名称</label>
+        <input id="template_name" type="text" name="template_name" maxlength="128" placeholder="例如：班级事务版">
+      </div>
+      <div class="full">
+        <label for="content">Prompt 内容</label>
+        <textarea id="content" name="content" rows="16" required>{{ current_version.content if current_version else prompt_default }}</textarea>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">保存为新版本</button>
+      <span class="small muted">保存后会立即成为当前版本；历史总结保留其使用的版本号。</span>
+    </div>
+  </form>
+  <div class="divider"></div>
+  <div class="form-actions">
+    <form method="post" action="/groups/{{ group.id }}/prompt/default">
+      {{ csrf(user) }}
+      <button class="btn" type="submit" data-confirm="恢复默认 Prompt 会创建一个新版本，确定继续？">恢复默认 Prompt</button>
+    </form>
+  </div>
+  {% else %}
+  <pre class="summary-text">{{ current_version.content if current_version else prompt_default }}</pre>
+  {% endif %}
+
+  {% if versions %}
+  <div class="table-wrap mt">
+    <table>
+      <thead><tr><th>版本</th><th>名称</th><th>创建人</th><th>创建时间</th><th></th></tr></thead>
+      <tbody>
+      {% for version in versions %}
+        <tr>
+          <td>v{{ version.version_number }} {% if current_version and version.id == current_version.id %}<span class="badge info">当前</span>{% endif %}</td>
+          <td>{{ version.template_name or '-' }}</td>
+          <td>{{ version.created_by }}</td>
+          <td class="nowrap">{{ version.created_at | local_dt }}</td>
+          <td>
+            <div class="actions">
+              <details><summary>查看</summary><pre class="code">{{ version.content }}</pre></details>
+              {% if user.is_admin and (not current_version or version.id != current_version.id) %}
+              <form method="post" action="/groups/{{ group.id }}/prompt/{{ version.id }}/current">
+                {{ csrf(user) }}
+                <button class="btn small" type="submit">设为当前</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</div>
+
+<div class="grid two">
+  <div class="card">
+    <div class="card-head"><h2>关注分类</h2></div>
+    {% if categories %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>分类</th><th>排序</th><th>状态</th><th></th></tr></thead>
+        <tbody>
+        {% for category in categories %}
+          <tr>
+            <td>{{ category.name }}</td>
+            <td>{{ category.sort_order }}</td>
+            <td>{% if category.enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}</td>
+            <td>
+              {% if user.is_admin %}
+              <div class="actions">
+                <form method="post" action="/groups/{{ group.id }}/focus/category/{{ category.id }}/toggle">
+                  {{ csrf(user) }}<button class="btn small" type="submit">{{ '停用' if category.enabled else '启用' }}</button>
+                </form>
+                <form method="post" action="/groups/{{ group.id }}/focus/category/{{ category.id }}/delete">
+                  {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="删除关注分类“{{ category.name }}”？">删除</button>
+                </form>
+              </div>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<div class="empty">暂无关注分类</div>{% endif %}
+    {% if user.is_admin %}
+    <form method="post" action="/groups/{{ group.id }}/focus/category" class="inline-form mt">
+      {{ csrf(user) }}
+      <div class="grow"><label>新增分类</label><input type="text" name="name" maxlength="128" required placeholder="例如：活动"></div>
+      <div><label>排序</label><input type="number" name="sort_order" value="0" min="0" max="9999" style="width:100px"></div>
+      <button class="btn" type="submit">添加</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>快捷关注选项</h2></div>
+    {% if user.is_admin %}
+    <div class="form-actions">
+      {% for name, option in quick_options.items() %}
+      <form method="post" action="/groups/{{ group.id }}/focus/quick">
+        {{ csrf(user) }}
+        <input type="hidden" name="option" value="{{ name }}">
+        <button class="btn small" type="submit">{{ name }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    <div class="small muted mt">快捷选项会自动创建对应的关注分类、关键词或规则，重复应用不会重复创建。</div>
+    {% else %}
+    <div class="small muted">管理员可使用快捷选项。</div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>关注关键词</h2></div>
+  {% if keywords %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>关键词</th><th>所属分类</th><th>状态</th><th></th></tr></thead>
+      <tbody>
+      {% for keyword in keywords %}
+        <tr>
+          <td class="mono">{{ keyword.keyword }}</td>
+          <td>{{ category_map.get(keyword.category_id, '-') }}</td>
+          <td>{% if keyword.enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              <form method="post" action="/groups/{{ group.id }}/focus/keyword/{{ keyword.id }}/toggle">
+                {{ csrf(user) }}<button class="btn small" type="submit">{{ '停用' if keyword.enabled else '启用' }}</button>
+              </form>
+              <form method="post" action="/groups/{{ group.id }}/focus/keyword/{{ keyword.id }}/delete">
+                {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="删除关键词“{{ keyword.keyword }}”？">删除</button>
+              </form>
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">暂无关键词</div>{% endif %}
+  {% if user.is_admin %}
+  <form method="post" action="/groups/{{ group.id }}/focus/keyword" class="inline-form mt">
+    {{ csrf(user) }}
+    <div class="grow"><label>新增关键词</label><input type="text" name="keyword" maxlength="255" required placeholder="例如：报名"></div>
+    <div>
+      <label>关联分类</label>
+      <select name="category_id">
+        <option value="">不关联</option>
+        {% for category in categories %}<option value="{{ category.id }}">{{ category.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn" type="submit">添加</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>自然语言关注规则</h2></div>
+  {% if rules %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>规则</th><th>状态</th><th></th></tr></thead>
+      <tbody>
+      {% for rule in rules %}
+        <tr>
+          <td>{{ rule.rule_text }}</td>
+          <td>{% if rule.enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              <form method="post" action="/groups/{{ group.id }}/focus/rule/{{ rule.id }}/toggle">
+                {{ csrf(user) }}<button class="btn small" type="submit">{{ '停用' if rule.enabled else '启用' }}</button>
+              </form>
+              <form method="post" action="/groups/{{ group.id }}/focus/rule/{{ rule.id }}/delete">
+                {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="删除该关注规则？">删除</button>
+              </form>
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">暂无关注规则</div>{% endif %}
+  {% if user.is_admin %}
+  <form method="post" action="/groups/{{ group.id }}/focus/rule" class="mt">
+    {{ csrf(user) }}
+    <label for="rule_text">新增规则</label>
+    <textarea id="rule_text" name="rule_text" rows="3" maxlength="4000" required placeholder="例如：忽略与班级事务无关的闲聊，重点提取截止日期和报名方式。"></textarea>
+    <div class="form-actions"><button class="btn" type="submit">添加规则</button></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

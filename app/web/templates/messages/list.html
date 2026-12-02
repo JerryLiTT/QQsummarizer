@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pager %}
+{% block title %}消息记录{% endblock %}
+{% block heading %}消息记录{% endblock %}
+{% block subtitle %}共 {{ total }} 条消息 · 普通消息按保留策略自动清理{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" action="/messages">
+    <div class="form-grid">
+      <div>
+        <label for="group_id">群</label>
+        <select id="group_id" name="group_id">
+          <option value="">全部群</option>
+          {% for group in groups %}
+          <option value="{{ group.group_id }}" {% if filters.group_id == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="sender_id">发送者 QQ</label>
+        <input id="sender_id" type="text" name="sender_id" value="{{ filters.sender_id }}" inputmode="numeric">
+      </div>
+      <div>
+        <label for="keyword">内容关键词</label>
+        <input id="keyword" type="text" name="keyword" value="{{ filters.keyword }}">
+      </div>
+      <div>
+        <label for="recalled">撤回状态</label>
+        <select id="recalled" name="recalled">
+          <option value="">全部</option>
+          <option value="yes" {% if filters.recalled == 'yes' %}selected{% endif %}>已撤回</option>
+          <option value="no" {% if filters.recalled == 'no' %}selected{% endif %}>未撤回</option>
+        </select>
+      </div>
+      <div>
+        <label for="start">开始日期</label>
+        <input id="start" type="date" name="start" value="{{ filters.start }}">
+      </div>
+      <div>
+        <label for="end">结束日期（含）</label>
+        <input id="end" type="date" name="end" value="{{ filters.end }}">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/messages">重置</a>
+      <span class="small muted">日期按北京时间自然日计算。</span>
+    </div>
+  </form>
+</div>
+
+{% if error %}<div class="flash err">{{ error }}</div>{% endif %}
+
+<div class="card">
+  <div class="card-head"><h2>消息列表</h2><span class="small muted">共 {{ total }} 条</span></div>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>时间</th><th>群</th><th>发送者</th><th>内容</th><th>类型</th><th></th></tr></thead>
+      <tbody>
+      {% for message in rows %}
+        <tr>
+          <td class="nowrap">{{ message.message_time | local_dt }}</td>
+          <td>{{ group_map.get(message.group_id, message.group_id) }}</td>
+          <td>
+            {{ message.sender_name or '-' }}
+            <div class="small muted mono">{{ message.sender_id }}</div>
+          </td>
+          <td>
+            {{ message.text_content | truncate(220, True, '…') if message.text_content else '<空消息>' }}
+            {% if message.is_self_message %}<span class="badge muted">自己</span>{% endif %}
+            {% if message.is_recalled %}<span class="badge bad">已撤回</span>{% endif %}
+            {% if message.reply_to_message_id %}<span class="badge info">回复 {{ message.reply_to_message_id }}</span>{% endif %}
+          </td>
+          <td class="small">{{ message.message_type }}</td>
+          <td><a class="btn small" href="/messages/{{ message.id }}" target="_blank" rel="noopener">原始 JSON</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    没有符合条件的消息
+    <div class="small muted" style="margin-top:6px">
+      只采集群启用之后收到的新消息，启用前的历史消息不会自动补录；若群内刚启用且暂时无人发言，列表会保持为空。
+    </div>
+  </div>
+  {% endif %}
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

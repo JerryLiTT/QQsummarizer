@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, csrf %}
+{% block title %}邮件任务 #{{ task.id }}{% endblock %}
+{% block heading %}邮件任务 #{{ task.id }}{% endblock %}
+{% block subtitle %}{{ subscription.name if subscription else ('订阅 #' ~ task.subscription_id) }} · {{ task.period_start | local_dt }} → {{ task.period_end | local_dt }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>任务状态</h2>
+    {{ badge(task.status) }}
+  </div>
+  <dl class="kv">
+    <dt>主题</dt><dd class="mono">{{ task.subject }}</dd>
+    <dt>消息 / 群</dt><dd>{{ task.total_messages }} 条 / {{ task.active_group_count }} 个群</dd>
+    <dt>重试</dt><dd>{{ task.retry_count }} / {{ task.max_retries }}</dd>
+    <dt>失败类型</dt><dd>{{ task.failure_kind or '-' }}</dd>
+    <dt>Graph 接受时间</dt><dd>{{ task.graph_accepted_at | local_dt }}</dd>
+    <dt>最近错误</dt><dd class="danger-text">{{ task.last_error or '-' }}</dd>
+    <dt>创建时间</dt><dd>{{ task.created_at | local_dt }}</dd>
+    <dt>更新时间</dt><dd>{{ task.updated_at | local_dt }}</dd>
+    <dt>幂等键</dt><dd class="mono small">{{ task.idempotency_key or '-' }}</dd>
+  </dl>
+  <div class="notice warn mt">
+    “Graph 已接受”只表示 Microsoft Graph 接受了发送请求，不代表邮件已经投递到收件箱。
+    如果请求结果不确定，按配置可能自动重试，存在重复投递风险。
+  </div>
+  {% if user.is_admin %}
+  <div class="form-actions">
+    {% if task.status in ('failed', 'retrying') %}
+    <form method="post" action="/email/tasks/{{ task.id }}/retry">
+      {{ csrf(user) }}<button class="btn primary" type="submit">重新排队</button>
+    </form>
+    {% endif %}
+    {% if task.status in ('queued', 'retrying', 'failed') %}
+    <form method="post" action="/email/tasks/{{ task.id }}/cancel">
+      {{ csrf(user) }}<button class="btn danger" type="submit" data-confirm="取消该邮件任务？">取消任务</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <h2>邮件正文</h2>
+    <a class="btn small" href="/email/tasks/{{ task.id }}/content" target="_blank" rel="noopener">单独打开</a>
+  </div>
+  <iframe class="email-preview" src="/email/tasks/{{ task.id }}/content" title="邮件正文" sandbox></iframe>
+  <details class="mt">
+    <summary>纯文本版本</summary>
+    <pre class="summary-text mt">{{ task.body_text }}</pre>
+  </details>
+</div>
+{% endblock %}

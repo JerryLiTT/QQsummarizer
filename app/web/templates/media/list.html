@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, quota_bar, csrf %}
+{% block title %}媒体文件{% endblock %}
+{% block heading %}媒体文件{% endblock %}
+{% block subtitle %}共 {{ total }} 条媒体记录 · 语音不会下载 · 图片/视频/文件严格小于 100 MB{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head"><h2>存储配额</h2></div>
+  {{ quota_bar(quota) }}
+  <div class="small muted mt">
+    超过 {{ (quota.trigger_ratio * 100) | round(0) }}% 时自动清理至 {{ (quota.target_ratio * 100) | round(0) }}%；
+    媒体与其他数据均由月度清理任务按保留策略处理。
+  </div>
+</div>
+
+<div class="card">
+  <form method="get" action="/media">
+    <div class="form-grid">
+      <div>
+        <label for="group_id">群</label>
+        <select id="group_id" name="group_id">
+          <option value="">全部群</option>
+          {% for group in groups %}
+          <option value="{{ group.group_id }}" {% if filters.group_id == group.group_id %}selected{% endif %}>{{ group.group_name or group.group_id }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="media_type">类型</label>
+        <select id="media_type" name="media_type">
+          <option value="">全部</option>
+          <option value="image" {% if filters.media_type == 'image' %}selected{% endif %}>图片</option>
+          <option value="video" {% if filters.media_type == 'video' %}selected{% endif %}>视频</option>
+          <option value="file" {% if filters.media_type == 'file' %}selected{% endif %}>文件</option>
+        </select>
+      </div>
+      <div>
+        <label for="status">下载状态</label>
+        <select id="status" name="status">
+          <option value="">全部</option>
+          <option value="pending" {% if filters.status == 'pending' %}selected{% endif %}>待下载</option>
+          <option value="downloaded" {% if filters.status == 'downloaded' %}selected{% endif %}>已下载</option>
+          <option value="failed" {% if filters.status == 'failed' %}selected{% endif %}>失败</option>
+          <option value="skipped" {% if filters.status == 'skipped' %}selected{% endif %}>已跳过</option>
+          <option value="deleted" {% if filters.status == 'deleted' %}selected{% endif %}>已删除</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/media">重置</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>统计</h2></div>
+  {% if stats %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>类型</th><th>状态</th><th>数量</th><th>合计大小</th></tr></thead>
+      <tbody>
+      {% for item in stats %}
+        <tr>
+          <td>{{ item.media_type }}</td>
+          <td>{{ badge(item.status) }}</td>
+          <td>{{ item.count }}</td>
+          <td>{{ item.bytes | size_text }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">没有符合条件的媒体</div>{% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>媒体列表</h2><span class="small muted">共 {{ total }} 条</span></div>
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>时间</th><th>群</th><th>发送者</th><th>类型</th><th>文件名</th><th>大小</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+      {% for media in rows %}
+        <tr>
+          <td class="nowrap">{{ media.message_time | local_dt }}</td>
+          <td>{{ group_map.get(media.group_id, media.group_id) }}</td>
+          <td>{{ media.sender_name or '-' }}<div class="small muted mono">{{ media.sender_id }}</div></td>
+          <td>{{ media.media_type }}</td>
+          <td>
+            {% if media.download_status == 'downloaded' %}
+            <a href="/media/{{ media.id }}/file">{{ media.original_filename or media.stored_filename or ('#' ~ media.id) }}</a>
+            {% else %}{{ media.original_filename or '-' }}{% endif %}
+            {% if media.download_error %}<div class="small danger-text">{{ media.download_error }}</div>{% endif %}
+          </td>
+          <td class="nowrap">{{ media.size_bytes | size_text }}</td>
+          <td>{{ badge(media.download_status) }}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              {% if media.download_status != 'downloaded' %}
+              <form method="post" action="/media/{{ media.id }}/retry">
+                {{ csrf(user) }}<button class="btn small" type="submit">重新下载</button>
+              </form>
+              {% endif %}
+              <form method="post" action="/media/{{ media.id }}/delete">
+                {{ csrf(user) }}
+                <button class="btn small danger" type="submit" data-confirm="删除该媒体文件？数据库状态会同步更新。">删除</button>
+              </form>
+            </div>
+            {% else %}<span class="muted small">只读</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<div class="empty">没有符合条件的媒体</div>{% endif %}
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}

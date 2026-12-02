@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, csrf %}
+{% block title %}{{ subscription.name or ('订阅 #' ~ subscription.id) }}{% endblock %}
+{% block heading %}{{ subscription.name or ('订阅 #' ~ subscription.id) }}{% endblock %}
+{% block subtitle %}每个周期最多发送一封邮件 · To > CC > BCC 去重{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <h2>订阅内容</h2>
+    <span>
+      {% if detail.enabled %}<span class="badge ok">启用</span>{% else %}<span class="badge muted">停用</span>{% endif %}
+      <span class="small muted">创建 {{ detail.created_at | iso_local }} · 更新 {{ detail.updated_at | iso_local }}</span>
+    </span>
+  </div>
+  <dl class="kv">
+    <dt>To</dt><dd>{{ detail.to | join(', ') or '-' }}</dd>
+    <dt>CC</dt><dd>{{ detail.cc | join(', ') or '-' }}</dd>
+    <dt>BCC</dt><dd>{{ detail.bcc | join(', ') or '-' }}</dd>
+    <dt>群</dt><dd>{{ detail.group_names | join('、') or '未选择' }}</dd>
+    <dt>正文设置</dt><dd><pre class="code">{{ body_config_text }}</pre></dd>
+  </dl>
+</div>
+
+{% if user.is_admin %}
+<div class="card">
+  <div class="card-head"><h2>编辑订阅</h2></div>
+  <form method="post" action="/email/subscriptions/{{ subscription.id }}">
+    {{ csrf(user) }}
+    <div class="form-grid">
+      <div>
+        <label for="name">订阅名称</label>
+        <input id="name" type="text" name="name" value="{{ subscription.name }}" maxlength="255" required>
+      </div>
+      <div>
+        <label for="subject_template">主题模板</label>
+        <input id="subject_template" type="text" name="subject_template" value="{{ subscription.subject_template }}" maxlength="512">
+      </div>
+      <div class="full">
+        <label for="to">To 收件人（逗号、分号或换行分隔）</label>
+        <textarea id="to" name="to" rows="2" required>{{ detail.to | join(', ') }}</textarea>
+      </div>
+      <div class="full">
+        <label for="cc">CC</label>
+        <textarea id="cc" name="cc" rows="2">{{ detail.cc | join(', ') }}</textarea>
+      </div>
+      <div class="full">
+        <label for="bcc">BCC</label>
+        <textarea id="bcc" name="bcc" rows="2">{{ detail.bcc | join(', ') }}</textarea>
+      </div>
+      <div class="full">
+        <label>包含的群</label>
+        <div class="checkbox-grid">
+          {% for group in groups %}
+          <label class="check">
+            <input type="checkbox" name="group_ids" value="{{ group.group_id }}" {% if group.group_id in detail.group_ids %}checked{% endif %}>
+            {{ group.group_name or group.group_id }}{% if not group.allow_email %} <span class="badge muted">不允许邮件</span>{% endif %}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="full">
+        <label for="body_config_json">正文显示设置（JSON）</label>
+        <textarea id="body_config_json" name="body_config_json" rows="8" class="mono">{{ body_config_text }}</textarea>
+      </div>
+    </div>
+    <label class="check mt"><input type="checkbox" name="enabled" value="1" {% if subscription.enabled %}checked{% endif %}> 启用该订阅</label>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">保存订阅</button>
+      <a class="btn" href="/email">返回邮件页</a>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>说明</h2>
+  <ul class="small">
+    <li>同一地址同时出现在 To、CC、BCC 时，只保留优先级最高的一个（To &gt; CC &gt; BCC）。</li>
+    <li>每个订阅每个周期只生成一封邮件；不同订阅之间不会自动合并。</li>
+    <li>只有群设置中允许邮件的群会进入该订阅的汇总。</li>
+    <li>总结未完成时不会发送不完整邮件；如果等待超时，会按失败状态标记对应群。</li>
+  </ul>
+</div>
+{% endblock %}

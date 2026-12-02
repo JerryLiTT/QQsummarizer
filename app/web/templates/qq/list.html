@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge, pager, csrf %}
+{% block title %}QQ 发送{% endblock %}
+{% block heading %}QQ 发送{% endblock %}
+{% block subtitle %}通过 NapCat 私信发送 · 单条最多 {{ max_chars }} 字符 · 失败最多重试 {{ max_retries }} 次{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head"><h2>发送状态</h2></div>
+  <dl class="kv">
+    <dt>全局开关</dt><dd>{% if global_enabled %}<span class="badge ok">已启用</span>{% else %}<span class="badge muted">已关闭</span>{% endif %}</dd>
+    <dt>默认接收人</dt><dd class="mono">{{ default_recipient or '未设置' }}</dd>
+  </dl>
+  {% if not global_enabled %}
+  <div class="notice warn mt">全局 QQ 发送已关闭，任务会保持排队，开启后继续发送。</div>
+  {% endif %}
+</div>
+
+{% if user.is_admin %}
+<div class="card">
+  <div class="card-head"><h2>手动发送总结</h2></div>
+  <form method="post" action="/qq/send" class="inline-form">
+    {{ csrf(user) }}
+    <div class="grow">
+      <label for="summary_id">总结 ID</label>
+      <input id="summary_id" type="text" name="summary_id" inputmode="numeric" required placeholder="例如 128">
+    </div>
+    <div class="grow">
+      <label for="recipient">接收人 QQ</label>
+      <input id="recipient" type="text" name="recipient" value="{{ default_recipient }}" inputmode="numeric" placeholder="留空使用默认接收人">
+    </div>
+    <button class="btn primary" type="submit">创建发送任务</button>
+  </form>
+  <div class="small muted mt">发送内容使用已保存的总结文本，不会重新调用 AI。可在“总结历史”中打开某条总结直接发送。</div>
+</div>
+{% endif %}
+
+<div class="card">
+  <form method="get" action="/qq">
+    <div class="inline-form">
+      <div class="grow">
+        <label for="status">状态</label>
+        <select id="status" name="status">
+          <option value="">全部</option>
+          {% for value in ('queued', 'sending', 'sent', 'retrying', 'failed') %}
+          <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ status_label(value) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn primary" type="submit">筛选</button>
+      <a class="btn" href="/qq">重置</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>发送任务</h2><span class="small muted">共 {{ total }} 个</span></div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>#</th><th>总结</th><th>接收人</th><th>状态</th><th>重试</th><th>QQ 消息 ID</th><th>错误</th><th>创建 / 发送</th><th></th></tr></thead>
+      <tbody>
+      {% for task in rows %}
+        {% set summary = summary_map.get(task.summary_id) %}
+        <tr>
+          <td>{{ task.id }}</td>
+          <td>
+            {% if summary %}
+            <a href="/summaries/{{ summary.id }}">#{{ summary.id }} v{{ summary.version }}</a>
+            <div class="small muted">{{ summary.period_start | local_dt }}<br>{{ group_map.get(summary.group_id, summary.group_id) }}</div>
+            {% else %}#{{ task.summary_id }}{% endif %}
+          </td>
+          <td class="mono">{{ task.recipient_qq }}</td>
+          <td>{{ badge(task.status) }}{% if task.is_manual %}<span class="badge muted">手动</span>{% endif %}</td>
+          <td>{{ task.retry_count }} / {{ task.max_retries }}</td>
+          <td class="mono small">{{ task.message_id or '-' }}</td>
+          <td class="small danger-text" style="max-width:260px">{{ task.last_error }}</td>
+          <td class="small nowrap">{{ task.created_at | local_dt }}<br>{{ task.sent_at | local_dt }}</td>
+          <td>
+            {% if user.is_admin %}
+            <div class="actions">
+              {% if task.status == 'failed' %}
+              <form method="post" action="/qq/{{ task.id }}/retry">
+                {{ csrf(user) }}<button class="btn small" type="submit">重试</button>
+              </form>
+              {% endif %}
+              {% if task.status in ('queued', 'retrying', 'failed') %}
+              <form method="post" action="/qq/{{ task.id }}/cancel">
+                {{ csrf(user) }}<button class="btn small danger" type="submit" data-confirm="取消该发送任务？">取消</button>
+              </form>
+              {% endif %}
+            </div>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9"><div class="empty">暂无发送任务</div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager(request, page, pages) }}
+</div>
+{% endblock %}
