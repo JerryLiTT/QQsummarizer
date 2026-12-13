@@ -54,3 +54,13 @@
 - `tests/integration/test_group_schedule.py` —— 一键应用到所有群、群详情表单时间校验（非法值拒绝并保持原值）。
 
 全量：`237 passed`。
+
+## 服务器运维注意（cloud 模式）
+
+- 真正决定总结时间点的是 worker `/opt/qqsummarizer-lite`；面板调度器在 cloud 模式下不产任务。
+- 规则协议新增可选键 `daily_first_minutes`（0..1439，= 每日第一次总结时间，分钟）。
+- **控制 API 由 `snowluma-qr-viewer.service` 提供**（127.0.0.1:17789，进程里 import 了 `cloud_bridge`）：
+  改了 `/opt/qqsummarizer-lite/*.py` 之后必须重启这个服务，否则它仍用旧代码校验规则，
+  会把含新字段的规则拒掉并提示「需要提供开关、间隔和关注事项」。
+  `qqsummarizer-lite.service` 是 timer 每分钟拉起的一次性任务，会自动读到新代码，不用重启。
+- 一键重启：`sudo -n /usr/local/sbin/qqs-restart`（已包含面板、控制 API、worker 与 timer）。
