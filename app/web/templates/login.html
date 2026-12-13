@@ -30,11 +30,49 @@
         <label for="password">密码</label>
         <input id="password" type="password" name="password" autocomplete="current-password" required>
       </div>
+      <label class="mb" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+        <input type="checkbox" name="remember" value="1" checked id="qqs-remember">
+        <span>记住我（{{ remember_days|default(30) }} 天内免登录）</span>
+      </label>
       <button type="submit" class="btn primary" style="width:100%">登录</button>
     </form>
     <div class="auth-foot">
       连续失败次数过多会临时锁定。首次登录请使用安装脚本生成的管理员账号。
     </div>
   </div>
+
+  <script>
+    // Remember-me helper: autofill the saved account so the password does not
+    // have to be typed again. The server-side session cookie (30 days) is the
+    // primary mechanism; this only fills the form when the login page shows.
+    (function () {
+      var KEY = "qqs_login_credential";
+      var form = document.querySelector("form[action='/login']");
+      if (!form) { return; }
+      var user = form.querySelector("input[name='username']");
+      var pass = form.querySelector("input[name='password']");
+      var remember = form.querySelector("input[name='remember']");
+      try {
+        var saved = JSON.parse(window.localStorage.getItem(KEY) || "null");
+        if (saved && saved.username) {
+          if (user && !user.value) { user.value = saved.username; }
+          if (pass && saved.password && !pass.value) { pass.value = saved.password; }
+          if (remember) { remember.checked = true; }
+        }
+      } catch (err) { /* ignore */ }
+      form.addEventListener("submit", function () {
+        try {
+          if (remember && remember.checked && user && user.value) {
+            window.localStorage.setItem(KEY, JSON.stringify({
+              username: user.value,
+              password: pass ? pass.value : ""
+            }));
+          } else {
+            window.localStorage.removeItem(KEY);
+          }
+        } catch (err) { /* ignore */ }
+      });
+    })();
+  </script>
 </body>
 </html>

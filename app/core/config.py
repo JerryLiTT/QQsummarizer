@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     bootstrap_admin_password: SecretStr | None = None
     session_cookie_name: str = "qqs_session"
     session_ttl_hours: int = 12
+    # "Remember me" sessions last this many days instead of session_ttl_hours.
+    remember_me_ttl_days: int = 30
 
     napcat_ws_url: str = "ws://127.0.0.1:3001"
     napcat_api_base: str = "http://127.0.0.1:3001"

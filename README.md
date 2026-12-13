@@ -32,7 +32,9 @@ powershell -ExecutionPolicy Bypass -File scripts\stop-all.ps1
 
 `start-all.ps1` 会复用已在运行的 NapCat 和主程序；如果 QQ 未登录，会打开自动刷新的本地二维码页 `http://127.0.0.1:8099/`（由 `scripts/qr_viewer.py` 提供，每 1.5 秒检查 NapCat 最新二维码并自动换图），扫码后消息采集自动恢复。NapCat 单独启动/停止仍可使用 `scripts\start-napcat.ps1` 和 `scripts\stop-napcat.ps1`；停止时会一并关闭二维码查看器。
 
-安装脚本不会覆盖已存在的 `.env`。首次启动若未设置 `QQS_BOOTSTRAP_ADMIN_PASSWORD`，会生成随机管理员密码并写入 `storage/bootstrap_admin_password.txt`（首次登录成功后自动删除，密码不会进入日志）。
+安装脚本不会覆盖已存在的 `.env`。
+登录页提供「记住我」选项：勾选后会话有效期从 12 小时延长到 30 天（`QQS_REMEMBER_ME_TTL_DAYS` 可调），之后无需重复输入账号密码。
+首次启动若未设置 `QQS_BOOTSTRAP_ADMIN_PASSWORD`，会生成随机管理员密码并写入 `storage/bootstrap_admin_password.txt`（首次登录成功后自动删除，密码不会进入日志）。
 
 ## 目录
 

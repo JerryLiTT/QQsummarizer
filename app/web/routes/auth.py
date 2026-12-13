@@ -17,7 +17,7 @@ router = APIRouter()
 
 
 @router.get("/login")
-async def login_page(request: Request, user: OptionalUser):
+async def login_page(request: Request, user: OptionalUser, services: ServicesDep):
     if user is not None:
         return RedirectResponse(url="/", status_code=303)
     return templates.TemplateResponse(
@@ -28,6 +28,7 @@ async def login_page(request: Request, user: OptionalUser):
             "next_url": safe_next(request.query_params.get("next")),
             "username": "",
             "error": request.query_params.get("err") or "",
+            "remember_days": services.settings.remember_me_ttl_days,
         },
     )
 
@@ -42,6 +43,12 @@ async def login_submit(
     username = str(form.get("username") or "").strip()
     password = str(form.get("password") or "")
     next_url = safe_next(str(form.get("next") or "/"))
+    remember = str(form.get("remember") or "").strip().lower() in {
+        "1",
+        "on",
+        "true",
+        "yes",
+    }
     client_host = request.client.host if request.client else "unknown"
     throttle_key = f"{client_host}:{username.lower()}"
 
@@ -54,6 +61,7 @@ async def login_submit(
                 "next_url": next_url,
                 "username": username,
                 "error": message,
+                "remember_days": services.settings.remember_me_ttl_days,
             },
             status_code=status_code,
         )
@@ -90,11 +98,17 @@ async def login_submit(
         return failure("该账号已被停用，请联系管理员")
 
     services.throttle.reset(throttle_key)
+    ttl_seconds = (
+        services.settings.remember_me_ttl_days * 24 * 3600
+        if remember
+        else services.settings.session_ttl_hours * 3600
+    )
     token, _data = services.sessions.issue(
         user_id=user.id,
         username=user.username,
         role=user.role,
         session_version=user.session_version,
+        ttl_seconds=ttl_seconds,
     )
     user.last_login_at = now_utc()
     system_repo.add_audit(
@@ -121,7 +135,7 @@ async def login_submit(
     response.set_cookie(
         services.settings.session_cookie_name,
         token,
-        max_age=services.settings.session_ttl_hours * 3600,
+        max_age=ttl_seconds,
         httponly=True,
         samesite="lax",
         secure=False,

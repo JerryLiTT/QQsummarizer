@@ -106,9 +106,16 @@ class SessionSigner:
         self._ttl_seconds = max(1, ttl_hours) * 3600
 
     def issue(
-        self, *, user_id: int, username: str, role: str, session_version: int
+        self,
+        *,
+        user_id: int,
+        username: str,
+        role: str,
+        session_version: int,
+        ttl_seconds: int | None = None,
     ) -> tuple[str, SessionData]:
         now = int(time.time())
+        ttl = self._ttl_seconds if ttl_seconds is None else max(60, int(ttl_seconds))
         data = SessionData(
             user_id=user_id,
             username=username,
@@ -116,7 +123,7 @@ class SessionSigner:
             csrf_token=new_token(24),
             session_version=session_version,
             issued_at=now,
-            expires_at=now + self._ttl_seconds,
+            expires_at=now + ttl,
         )
         payload = {
             "uid": data.user_id,
