@@ -41,38 +41,6 @@
     </div>
   </div>
 
-  <script>
-    // Remember-me helper: autofill the saved account so the password does not
-    // have to be typed again. The server-side session cookie (30 days) is the
-    // primary mechanism; this only fills the form when the login page shows.
-    (function () {
-      var KEY = "qqs_login_credential";
-      var form = document.querySelector("form[action='/login']");
-      if (!form) { return; }
-      var user = form.querySelector("input[name='username']");
-      var pass = form.querySelector("input[name='password']");
-      var remember = form.querySelector("input[name='remember']");
-      try {
-        var saved = JSON.parse(window.localStorage.getItem(KEY) || "null");
-        if (saved && saved.username) {
-          if (user && !user.value) { user.value = saved.username; }
-          if (pass && saved.password && !pass.value) { pass.value = saved.password; }
-          if (remember) { remember.checked = true; }
-        }
-      } catch (err) { /* ignore */ }
-      form.addEventListener("submit", function () {
-        try {
-          if (remember && remember.checked && user && user.value) {
-            window.localStorage.setItem(KEY, JSON.stringify({
-              username: user.value,
-              password: pass ? pass.value : ""
-            }));
-          } else {
-            window.localStorage.removeItem(KEY);
-          }
-        } catch (err) { /* ignore */ }
-      });
-    })();
-  </script>
+
 </body>
 </html>
