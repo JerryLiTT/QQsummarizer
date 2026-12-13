@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -17,6 +18,7 @@ class Rule:
     recipient: str = ""
     empty_notice: bool = False
     instructions: str = ""
+    daily_first_minutes: int | None = None
 
     @property
     def destination(self) -> tuple[str, str]:
@@ -92,6 +94,22 @@ def stored_rule(rule: Rule) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def next_daily_boundary(cursor: int, interval_minutes: int, daily_first_minutes: int) -> int:
+    """下一个每日网格边界（epoch 秒）。"""
+    local = datetime.fromtimestamp(cursor)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    step = timedelta(minutes=interval_minutes)
+    first = midnight + timedelta(minutes=daily_first_minutes)
+    day_end = midnight + timedelta(days=1)
+    if local < first:
+        boundary = first
+    else:
+        boundary = first + ((local - first) // step + 1) * step
+    if boundary < day_end:
+        return int(boundary.timestamp())
+    return int((day_end + timedelta(minutes=daily_first_minutes)).timestamp())
+
+
 class Ledger:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +143,10 @@ class Ledger:
             intervals = self._adjust_intervals(rule, now)
             for _ in range(limit):
                 active = next(interval for interval in reversed(intervals) if interval["start"] <= cursor)
-                end = cursor + active["seconds"]
+                if rule.daily_first_minutes is not None:
+                    end = next_daily_boundary(cursor, rule.interval_minutes, rule.daily_first_minutes)
+                else:
+                    end = cursor + active["seconds"]
                 if end > now:
                     break
                 self.db.execute(

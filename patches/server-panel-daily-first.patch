@@ -1,0 +1,312 @@
+# 服务器面板（cloud 模式）新增「每日第一次总结时间」与全局一键设置的补丁
+# 目标：/opt/qqsummarizer-dashboard/current/app/
+# 用法：git apply --directory=<面板根目录> patches/server-panel-daily-first.patch
+# 生成时间：2026-12-13；配套 worker 补丁见 git 分支 codex/worker-daily-first
+
+--- a/app/cloud_sync.py
++++ b/app/cloud_sync.py
+@@ -21,7 +21,13 @@
+ logger = logging.getLogger(__name__)
+ 
+ _STATE_KEY = "_cloud_summary_sync"
+-_DEFAULT_RULE = {"enabled": True, "interval_minutes": 60, "focus": [], "instructions": ""}
++_DEFAULT_RULE = {
++    "enabled": True,
++    "interval_minutes": 60,
++    "focus": [],
++    "instructions": "",
++    "daily_first_minutes": None,
++}
+ _TERMINAL = {"sent", "archived", "empty", "cancelled", "send_uncertain"}
+ _REFRESH_BATCH = 12
+ 
+@@ -59,11 +65,15 @@
+     period = int(values["interval_minutes"])
+     if period < 1 or period > 525_600:
+         raise ValueError("invalid summary period")
++    daily_first = values.get("daily_first_minutes")
++    if daily_first is not None:
++        daily_first = int(daily_first)
+     return {
+         "enabled": bool(values["enabled"]),
+         "interval_minutes": period,
+         "focus": list(values["focus"]),
+         "instructions": str(values["instructions"] or ""),
++        "daily_first_minutes": daily_first,
+     }
+ 
+ 
+@@ -79,6 +89,7 @@
+     *,
+     collect: bool,
+ ) -> None:
++    daily_first = int(rule.get("daily_first_minutes") or 0)
+     group = session.scalar(select(Group).where(Group.group_id == group_id))
+     if group is None:
+         session.execute(
+@@ -89,6 +100,7 @@
+                 enabled=collect,
+                 summary_enabled=rule["enabled"],
+                 summary_period_minutes=rule["interval_minutes"],
++                daily_first_minutes=daily_first,
+                 qq_send_enabled=False,
+                 allow_email=False,
+                 cloud_rule_json=rule,
+@@ -100,6 +112,7 @@
+         group.group_name = title
+     group.summary_enabled = rule["enabled"]
+     group.summary_period_minutes = rule["interval_minutes"]
++    group.daily_first_minutes = daily_first
+     group.cloud_rule_json = rule
+ 
+ 
+--- a/app/database/models/group.py
++++ b/app/database/models/group.py
+@@ -31,6 +31,9 @@
+     summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+     summary_period_minutes: Mapped[int] = mapped_column(
+         Integer, default=60, nullable=False
++    )
++    daily_first_minutes: Mapped[int] = mapped_column(
++        Integer, default=0, nullable=False
+     )
+     priority: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+     include_self_messages: Mapped[bool] = mapped_column(
+--- a/app/web/forms.py
++++ b/app/web/forms.py
+@@ -29,6 +29,23 @@
+ 
+ def flag(form: FormData, name: str) -> bool:
+     return raw(form, name).lower() in {"1", "true", "on", "yes"}
++
++
++def time_of_day(
++    form: FormData, name: str, label: str, *, default_minutes: int = 0
++) -> int:
++    value = raw(form, name)
++    if not value:
++        return default_minutes
++    try:
++        hour_text, minute_text = value.split(":")
++        hour = int(hour_text)
++        minute = int(minute_text)
++    except ValueError as exc:
++        raise ValidationError(f"{label}格式应为 HH:MM") from exc
++    if not (0 <= hour <= 23 and 0 <= minute <= 59):
++        raise ValidationError(f"{label}格式应为 HH:MM")
++    return hour * 60 + minute
+ 
+ 
+ def integer(
+--- a/app/web/utils.py
++++ b/app/web/utils.py
+@@ -161,6 +161,17 @@
+     return json.dumps(value, ensure_ascii=False, indent=2, default=str)
+ 
+ 
++def _minutes_to_time(value: Any) -> str:
++    if value is None or value == "":
++        return ""
++    try:
++        minutes = int(value)
++    except (TypeError, ValueError):
++        return ""
++    minutes = max(0, min(1439, minutes))
++    return f"{minutes // 60:02d}:{minutes % 60:02d}"
++
++
+ templates.env.filters["local_dt"] = _local_dt
+ templates.env.filters["local_date"] = lambda value: _local_dt(value, "%Y-%m-%d")
+ templates.env.filters["local_input"] = lambda value: _local_dt(value, "%Y-%m-%dT%H:%M")
+@@ -169,6 +180,7 @@
+ templates.env.filters["period_text"] = _period_text
+ templates.env.filters["size_text"] = _size_text
+ templates.env.filters["json_text"] = _json_text
++templates.env.filters["minutes_to_time"] = _minutes_to_time
+ templates.env.filters["summary_markdown"] = summary_markdown
+ templates.env.globals["status_label"] = status_label
+ templates.env.globals["status_class"] = status_class
+--- a/app/web/routes/groups.py
++++ b/app/web/routes/groups.py
+@@ -244,6 +244,58 @@
+     )
+ 
+ 
++@router.post("/groups/schedule")
++async def group_schedule_apply(
++    session: SessionDep,
++    user: AdminUser,
++    form: CsrfForm,
++    services: ServicesDep,
++):
++    cloud = getattr(services, "cloud_sync", None)
++    if cloud is None:
++        return redirect("/groups", err="云端总结服务未配置")
++    try:
++        interval = forms.integer(
++            form, "interval_minutes", "全局总结间隔",
++            default=0, minimum=1, maximum=525_600,
++        )
++        if interval < 1:
++            raise ValidationError("全局总结间隔必须在 1 到 525600 之间")
++        daily_first_text = forms.raw(form, "daily_first_time")
++        daily_first = None
++        if daily_first_text:
++            daily_first = forms.time_of_day(
++                form, "daily_first_time", "全局每日第一次总结时间"
++            )
++        groups = group_repo.list_groups(session)
++        applied = 0
++        for group in groups:
++            current = group.cloud_rule_json or {}
++            rule = {
++                "enabled": bool(current.get("enabled", True)),
++                "interval_minutes": interval,
++                "focus": list(current.get("focus") or []),
++            }
++            if daily_first is not None:
++                rule["daily_first_minutes"] = daily_first
++            await cloud.set_rule(group.group_id, rule)
++            applied += 1
++        audit(
++            session, user, "cloud_schedule_apply_all",
++            object_type="group", object_id="*",
++            details={
++                "interval_minutes": interval,
++                "daily_first_minutes": daily_first,
++                "applied": applied,
++            },
++        )
++        session.commit()
++    except (ValidationError, CloudError) as exc:
++        session.rollback()
++        return redirect("/groups", err=str(exc))
++    return redirect("/groups", msg=f"已应用全局总结节奏到 {applied} 个群")
++
++
+ @router.post("/groups/{group_pk}")
+ async def group_update(
+     request: Request,
+@@ -328,6 +380,11 @@
+             ),
+             "focus": focus,
+         }
++        daily_first_text = forms.raw(form, "daily_first_time")
++        if daily_first_text:
++            rule["daily_first_minutes"] = forms.time_of_day(
++                form, "daily_first_time", "每日第一次总结时间"
++            )
+         if "instructions" in form:
+             instructions = forms.text(form, "instructions", "自定义提示词", max_length=2000)
+             current = group.cloud_rule_json or CloudSync.status(session).get("defaults", {})
+@@ -336,7 +393,11 @@
+         await cloud.set_rule(group.group_id, rule)
+         audit(
+             session, user, "cloud_group_rule", object_type="group", object_id=group.group_id,
+-            details={"enabled": rule["enabled"], "interval_minutes": rule["interval_minutes"]},
++            details={
++                "enabled": rule["enabled"],
++                "interval_minutes": rule["interval_minutes"],
++                "daily_first_minutes": rule.get("daily_first_minutes"),
++            },
+         )
+         session.commit()
+     except (ValidationError, CloudError) as exc:
+--- a/app/web/templates/groups/detail.html
++++ b/app/web/templates/groups/detail.html
+@@ -112,6 +112,10 @@
+         <label for="interval_minutes">总结周期（分钟）</label>
+         <input id="interval_minutes" type="number" name="interval_minutes" min="1" max="525600" required value="{{ cloud_rule.get('interval_minutes', group.summary_period_minutes) }}">
+       </div>
++      <div>
++        <label for="daily_first_time">每日第一次总结时间</label>
++        <input id="daily_first_time" type="time" name="daily_first_time" value="{{ cloud_rule.get('daily_first_minutes') | minutes_to_time }}">
++      </div>
+       <div class="full">
+         <label for="focus">关注事项（每行一条）</label>
+         <textarea id="focus" name="focus" rows="5">{{ cloud_rule.get('focus', []) | join('\n') }}</textarea>
+@@ -126,11 +130,15 @@
+                   maxlength="2000" placeholder="留空使用默认提示词，填写后作为本群补充要求">{{ cloud_rule.get('instructions', '') }}</textarea>
+       </div>
+     </div>
+-    <div class="form-actions"><button class="btn primary" type="submit">保存云端总结规则</button></div>
++    <div class="form-actions">
++      <button class="btn primary" type="submit">保存云端总结规则</button>
++      <span class="small muted">每日第一次总结时间留空则保持“距上次总结 N 分钟”的相对节奏。</span>
++    </div>
+   </form>
+   {% else %}
+   <dl class="kv">
+     <dt>自动总结</dt><dd>{{ '启用' if cloud_rule.get('enabled') else '停用' }}</dd>
++    <dt>每日第一次总结时间</dt><dd>{{ cloud_rule.get('daily_first_minutes') | minutes_to_time or '—' }}</dd>
+     <dt>关注事项</dt>
+     <dd>{% if cloud_rule.get('focus') %}<ul>{% for item in cloud_rule.focus %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}—{% endif %}</dd>
+     <dt>{{ '自定义提示词' if cloud_rule.get('instructions') else '默认提示词' }}</dt>
+--- a/app/web/templates/groups/list.html
++++ b/app/web/templates/groups/list.html
+@@ -28,6 +28,29 @@
+     <div class="form-actions">
+       <button class="btn primary" type="submit">添加群</button>
+       <span class="small muted">{% if cloud_mode %}用于启用该群的本机消息采集，云端总结规则可在群详情设置。{% else %}新群会创建默认 Prompt，并自动启用消息采集与总结。只采集添加之后的新消息，添加前的历史消息不会自动补录。{% endif %}</span>
++    </div>
++  </form>
++</div>
++{% endif %}
++
++{% if cloud_mode and user.is_admin %}
++<div class="card">
++  <div class="card-head"><h2>全局总结节奏</h2></div>
++  <form method="post" action="/groups/schedule">
++    {{ csrf(user) }}
++    <div class="form-grid">
++      <div>
++        <label for="schedule_interval">全局总结间隔（分钟）</label>
++        <input id="schedule_interval" type="number" name="interval_minutes" min="1" max="525600" required placeholder="例如 60">
++      </div>
++      <div>
++        <label for="schedule_daily_first_time">全局每日第一次总结时间</label>
++        <input id="schedule_daily_first_time" type="time" name="daily_first_time">
++      </div>
++    </div>
++    <div class="form-actions">
++      <button class="btn primary" type="submit" data-confirm="将覆盖所有群的总结间隔与每日首次时间，确定继续？">一键应用到所有群</button>
++      <span class="small muted">间隔必填；每日首次时间留空则保持各群原有设置。</span>
+     </div>
+   </form>
+ </div>
+--- /dev/null
++++ b/app/database/migrations/versions/c8a2f4d6e1b7_add_group_daily_first_minutes.py
+@@ -0,0 +1,33 @@
++"""add group daily first summary time
++
++Revision ID: c8a2f4d6e1b7
++Revises: ea59cbce7132
++Create Date: 2026-12-13
++"""
++
++from __future__ import annotations
++
++from alembic import op
++import sqlalchemy as sa
++
++revision = "c8a2f4d6e1b7"
++down_revision = "ea59cbce7132"
++branch_labels = None
++depends_on = None
++
++
++def upgrade() -> None:
++    with op.batch_alter_table("groups", schema=None) as batch_op:
++        batch_op.add_column(
++            sa.Column(
++                "daily_first_minutes",
++                sa.Integer(),
++                nullable=False,
++                server_default="0",
++            )
++        )
++
++
++def downgrade() -> None:
++    with op.batch_alter_table("groups", schema=None) as batch_op:
++        batch_op.drop_column("daily_first_minutes")

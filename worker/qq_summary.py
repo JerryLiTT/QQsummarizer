@@ -216,6 +216,9 @@ def rules_for(config: dict, roster: list[dict], *, include_disabled: bool = Fals
         focus = policy.get("focus", [])
         if type(period) is not int or period <= 0 or period > MAX_INTERVAL_MINUTES:
             raise ConfigurationFailure("总结周期应为正整数分钟，且不超过一年")
+        daily_first = policy.get("daily_first_minutes")
+        if daily_first is not None and (type(daily_first) is not int or not 0 <= daily_first <= 1439):
+            raise ConfigurationFailure("每日第一次总结时间应为 0 到 1439 之间的整数分钟")
         if mode not in ("archive", "group", "private") or (mode == "private" and not GROUP_ID.fullmatch(target)):
             raise ConfigurationFailure("投递方式无效或私聊接收人为空")
         if not isinstance(focus, list) or not all(isinstance(item, str) for item in focus):
@@ -230,7 +233,7 @@ def rules_for(config: dict, roster: list[dict], *, include_disabled: bool = Fals
             group_id, period, str(policy.get("title") or name)[:200], start,
             tuple(item[:500] for item in focus[:30]),
             mode, target, bool(policy.get("empty_notice", False)),
-            instructions_for(policy),
+            instructions_for(policy), daily_first,
         ))
     return result
 

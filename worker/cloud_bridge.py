@@ -32,7 +32,8 @@ MAX_SNAPSHOT_BYTES = 1024 * 1024
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
 HISTORY_PAGE_SIZE = 10
-CONTROL_DEFAULTS = {"enabled": True, "interval_minutes": 60, "focus": [], "instructions": ""}
+CONTROL_DEFAULTS = {"enabled": True, "interval_minutes": 60, "focus": [], "instructions": "",
+                    "daily_first_minutes": None}
 
 
 class RequestError(Exception):
@@ -59,12 +60,18 @@ def valid_interval(value) -> bool:
     return type(value) is int and 1 <= value <= MAX_INTERVAL_MINUTES
 
 
+def valid_daily_first(value) -> bool:
+    return type(value) is int and 0 <= value <= 1439
+
+
 def policy_view(policy: dict) -> dict:
     view = {}
     if type(policy.get("enabled")) is bool:
         view["enabled"] = policy["enabled"]
     if valid_interval(policy.get("interval_minutes")):
         view["interval_minutes"] = policy["interval_minutes"]
+    if valid_daily_first(policy.get("daily_first_minutes")):
+        view["daily_first_minutes"] = policy["daily_first_minutes"]
     if isinstance(policy.get("focus"), list):
         view["focus"] = [text(item, 500) for item in policy["focus"][:30] if isinstance(item, str)]
     if isinstance(policy.get("instructions"), str):
@@ -312,10 +319,12 @@ def save_rule(value: dict) -> dict:
         raise ConfigurationFailure("需要提供有效的群号和群规则")
     group_id, rule = value["group_id"], value["rule"]
     required = {"enabled", "interval_minutes", "focus"}
-    if not isinstance(rule, dict) or not required <= set(rule) <= required | {"instructions"}:
+    if not isinstance(rule, dict) or not required <= set(rule) <= required | {"instructions", "daily_first_minutes"}:
         raise ConfigurationFailure("需要提供开关、间隔和关注事项")
     if type(rule["enabled"]) is not bool or not valid_interval(rule["interval_minutes"]):
         raise ConfigurationFailure("总结周期应为 1 到 525600 之间的整数分钟")
+    if rule.get("daily_first_minutes") is not None and not valid_daily_first(rule["daily_first_minutes"]):
+        raise ConfigurationFailure("每日第一次总结时间应为 0 到 1439 之间的整数分钟")
     focus, instructions = rule["focus"], rule.get("instructions", "")
     if (not isinstance(focus, list) or len(focus) > 30
             or not all(isinstance(item, str) and text(item, 500) == item for item in focus)):
