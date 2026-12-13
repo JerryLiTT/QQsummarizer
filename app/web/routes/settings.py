@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Request
 
 from app.core.exceptions import ValidationError
+from app.core.timezone import hhmm_to_minutes
 from app.dependencies import AdminUser, CsrfForm, CurrentUser, ServicesDep, SessionDep
 from app.services.config_service import DEFAULT_CONFIG, ConfigService
 from app.web import forms
@@ -21,6 +22,7 @@ CONFIG_GROUPS: list[tuple[str, list[str]]] = [
         [
             "default_timezone",
             "default_summary_period",
+            "default_daily_first_time",
             "summary_backfill_days",
             "scheduler_enabled",
         ],
@@ -202,6 +204,11 @@ def _validate(key: str, value: Any) -> None:
             ZoneInfo(str(value))
         except Exception as exc:
             raise ValidationError(f"无效的时区：{value}") from exc
+    if key == "default_daily_first_time":
+        try:
+            hhmm_to_minutes(str(value))
+        except (ValueError, TypeError) as exc:
+            raise ValidationError(f"{label}格式应为 HH:MM") from exc
     if key in {
         "default_summary_period",
         "email_digest_period_minutes",
@@ -293,6 +300,9 @@ async def settings_save(
             if key == "last_retention_run":
                 continue
             value = _parse_value(key, default, form)
+            if key == "default_daily_first_time" and not str(value).strip():
+                # The generic settings form may omit the field; keep the stored value.
+                value = current.get(key) or default
             _validate(key, value)
             if current.get(key) != value:
                 updates[key] = value

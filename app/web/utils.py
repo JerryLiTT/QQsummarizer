@@ -18,6 +18,7 @@ from app.core.timezone import (
     format_period_local,
     human_size,
     local_to_utc,
+    minutes_to_hhmm,
     parse_local_date,
 )
 from app.database.models import AuditEvent
@@ -141,6 +142,7 @@ templates.env.filters["local_input"] = lambda value: _local_dt(value, "%Y-%m-%dT
 templates.env.filters["iso_local"] = _iso_local
 templates.env.filters["ts_local"] = _ts_local
 templates.env.filters["period_text"] = _period_text
+templates.env.filters["minutes_time"] = lambda value: minutes_to_hhmm(int(value or 0))
 templates.env.filters["size_text"] = _size_text
 templates.env.filters["json_text"] = _json_text
 templates.env.globals["status_label"] = status_label

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import func, select
 
 from app.core.exceptions import ValidationError
-from app.core.timezone import now_utc, period_for, previous_period
+from app.core.timezone import hhmm_to_minutes, minutes_to_hhmm, now_utc, window_for
 from app.database.models import (
     FocusCategory,
     FocusKeyword,
@@ -19,6 +21,7 @@ from app.database.repositories import messages as message_repo
 from app.database.repositories import prompts as prompt_repo
 from app.database.repositories import summaries as summary_repo
 from app.dependencies import AdminUser, CsrfForm, CurrentUser, ServicesDep, SessionDep
+from app.services.config_service import ConfigService
 from app.summarization.prompt_templates import DEFAULT_GROUP_PROMPT, QUICK_OPTIONS
 from app.web import forms
 from app.web.utils import (
@@ -41,6 +44,14 @@ def _load_group(session, group_pk: int) -> Group:
     return group
 
 
+def _group_first(group: Group) -> int:
+    try:
+        value = int(group.daily_first_minutes or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(value, 1439))
+
+
 @router.get("/groups")
 async def group_list(
     request: Request,
@@ -57,7 +68,9 @@ async def group_list(
     rows = []
     now = now_utc()
     for group in groups:
-        current_period = period_for(now, group.summary_period_minutes)
+        current_period = window_for(
+            now, group.summary_period_minutes, _group_first(group)
+        )
         rows.append(
             {
                 "group": group,
@@ -94,6 +107,7 @@ async def group_list(
                 ),
             }
         )
+    config = ConfigService(session)
     return render(
         request,
         "groups/list.html",
@@ -103,9 +117,98 @@ async def group_list(
             "page": current,
             "pages": pages,
             "total": total,
-            "default_period": None,
+            "default_period": config.get_int("default_summary_period"),
+            "default_first_time": config.get_str("default_daily_first_time") or "00:00",
             "all_groups": [row["group"] for row in rows],
         },
+    )
+
+
+@router.post("/groups/schedule/save")
+async def schedule_save(
+    request: Request,
+    session: SessionDep,
+    user: AdminUser,
+    form: CsrfForm,
+):
+    config = ConfigService(session)
+    try:
+        period = forms.integer(
+            form,
+            "default_summary_period",
+            "总结间隔",
+            default=config.get_int("default_summary_period"),
+            minimum=1,
+            maximum=1440,
+        )
+        current_first = config.get_str("default_daily_first_time") or "00:00"
+        try:
+            default_minutes = hhmm_to_minutes(current_first)
+        except ValueError:
+            default_minutes = 0
+        daily_first = forms.time_of_day(
+            form,
+            "default_daily_first_time",
+            "每日第一次总结时间",
+            default_minutes=default_minutes,
+        )
+        config.update(
+            {
+                "default_summary_period": period,
+                "default_daily_first_time": minutes_to_hhmm(daily_first),
+            }
+        )
+        audit(
+            session,
+            user,
+            "schedule_global_save",
+            object_type="system_config",
+            details={
+                "default_summary_period": period,
+                "default_daily_first_time": minutes_to_hhmm(daily_first),
+            },
+        )
+        session.commit()
+    except ValidationError as exc:
+        session.rollback()
+        return redirect("/groups", err=str(exc))
+    return redirect("/groups", msg="全局总结节奏已保存")
+
+
+@router.post("/groups/schedule")
+async def schedule_apply(
+    request: Request,
+    session: SessionDep,
+    user: AdminUser,
+    form: CsrfForm,
+):
+    config = ConfigService(session)
+    period = config.get_int("default_summary_period")
+    try:
+        first = hhmm_to_minutes(config.get_str("default_daily_first_time") or "00:00")
+    except ValueError as exc:
+        session.rollback()
+        return redirect("/groups", err="全局每日首次总结时间格式应为 HH:MM")
+    groups = group_repo.list_groups(session)
+    for group in groups:
+        group.summary_period_minutes = period
+        group.daily_first_minutes = first
+    audit(
+        session,
+        user,
+        "schedule_apply_all",
+        object_type="group",
+        details={
+            "default_summary_period": period,
+            "default_daily_first_time": minutes_to_hhmm(first),
+            "affected_groups": len(groups),
+        },
+    )
+    session.commit()
+    return redirect(
+        "/groups",
+        msg=f"已把全局总结节奏应用到 {len(groups)} 个群（间隔 {period} 分钟，"
+        f"每日首次 {minutes_to_hhmm(first)}）",
     )
 
 
@@ -124,15 +227,21 @@ async def group_create(
         if group_repo.get_group_by_qq(session, group_id) is not None:
             raise ValidationError("该群已存在")
         name = forms.text(form, "group_name", "群名称", default=group_id, max_length=255)
-        from app.services.config_service import ConfigService
-
-        default_period = ConfigService(session).get_int("default_summary_period")
+        config = ConfigService(session)
+        default_period = config.get_int("default_summary_period")
+        try:
+            default_first = hhmm_to_minutes(
+                config.get_str("default_daily_first_time") or "00:00"
+            )
+        except ValueError:
+            default_first = 0
         group = Group(
             group_id=group_id,
             group_name=name,
             enabled=True,
             summary_enabled=True,
             summary_period_minutes=default_period,
+            daily_first_minutes=default_first,
             priority=100,
         )
         session.add(group)
@@ -168,8 +277,11 @@ async def group_detail(
     services: ServicesDep,
 ):
     group = _load_group(session, group_pk)
-    current_period = period_for(now_utc(), group.summary_period_minutes)
-    previous = previous_period(current_period, group.summary_period_minutes)
+    first = _group_first(group)
+    current_period = window_for(now_utc(), group.summary_period_minutes, first)
+    previous = window_for(
+        current_period.start - timedelta(seconds=1), group.summary_period_minutes, first
+    )
     prompt = prompt_repo.get_prompt(session, group.group_id)
     current_version = prompt_repo.current_version(session, group.group_id)
     versions = prompt_repo.list_versions(session, group.group_id)
@@ -237,6 +349,12 @@ async def group_update(
             minimum=1,
             maximum=1440,
         )
+        daily_first = forms.time_of_day(
+            form,
+            "daily_first_time",
+            "每日第一次总结时间",
+            default_minutes=_group_first(group),
+        )
         priority = forms.integer(
             form,
             "priority",
@@ -249,6 +367,7 @@ async def group_update(
             "enabled": group.enabled,
             "summary_enabled": group.summary_enabled,
             "period": group.summary_period_minutes,
+            "daily_first": _group_first(group),
             "priority": group.priority,
             "include_self": group.include_self_messages,
             "qq_send_enabled": group.qq_send_enabled,
@@ -256,6 +375,7 @@ async def group_update(
         }
         group.group_name = name
         group.summary_period_minutes = period
+        group.daily_first_minutes = daily_first
         group.priority = priority
         group.enabled = forms.flag(form, "enabled")
         group.summary_enabled = forms.flag(form, "summary_enabled")
@@ -266,6 +386,7 @@ async def group_update(
             "enabled": group.enabled,
             "summary_enabled": group.summary_enabled,
             "period": group.summary_period_minutes,
+            "daily_first": group.daily_first_minutes,
             "priority": group.priority,
             "include_self": group.include_self_messages,
             "qq_send_enabled": group.qq_send_enabled,

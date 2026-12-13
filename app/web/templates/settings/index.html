@@ -70,6 +70,9 @@
         {% elif item.kind == 'int' or item.kind == 'float' %}
         <label for="{{ item.key }}">{{ item.description }} <span class="mono small muted">({{ item.key }})</span></label>
         <input id="{{ item.key }}" type="number" step="{{ 'any' if item.kind == 'float' else '1' }}" name="{{ item.key }}" value="{{ item.display }}" {% if not user.is_admin %}readonly{% endif %}>
+        {% elif item.key == 'default_daily_first_time' %}
+        <label for="{{ item.key }}">{{ item.description }} <span class="mono small muted">({{ item.key }})</span></label>
+        <input id="{{ item.key }}" type="time" name="{{ item.key }}" value="{{ item.display }}" {% if not user.is_admin %}readonly{% endif %}>
         {% else %}
         <label for="{{ item.key }}">{{ item.description }} <span class="mono small muted">({{ item.key }})</span></label>
         <input id="{{ item.key }}" type="text" name="{{ item.key }}" value="{{ item.display }}" {% if not user.is_admin %}readonly{% endif %}>

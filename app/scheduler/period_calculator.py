@@ -4,9 +4,17 @@ from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.core.timezone import Period, period_for, periods_between
+from app.core.timezone import Period, window_for, windows_between
 from app.database.models import Group
 from app.database.repositories import summaries as summary_repo
+
+
+def _daily_first(group: Group) -> int:
+    try:
+        value = int(group.daily_first_minutes or 0)
+    except (TypeError, ValueError):
+        value = 0
+    return max(0, min(value, 1439))
 
 
 def periods_to_enqueue(
@@ -16,12 +24,15 @@ def periods_to_enqueue(
     *,
     backfill_days: int,
 ) -> list[Period]:
-    """Aligned periods that ended since the last task and still need a task.
+    """Schedule windows that ended since the last task and still need a task.
 
-    The current period is excluded because it has not finished yet.
+    Windows follow ``daily_first_minutes`` + ``summary_period_minutes`` per local
+    day (see ``app.core.timezone``). The current window is excluded because it has
+    not finished yet.
     """
     minutes = max(1, int(group.summary_period_minutes))
-    current = period_for(now, minutes)
+    first = _daily_first(group)
+    current = window_for(now, minutes, first)
     latest = summary_repo.latest_auto_task_period(session, group.group_id)
     if latest is not None:
         cursor = latest.period_end
@@ -29,7 +40,7 @@ def periods_to_enqueue(
         floor = now - timedelta(days=max(0, backfill_days))
         created = group.created_at or floor
         start = max(created, floor)
-        cursor = period_for(start, minutes).start
+        cursor = window_for(start, minutes, first).start
     if cursor >= current.start:
         return []
-    return periods_between(cursor, current.start, minutes)
+    return windows_between(cursor, current.start, minutes, first)

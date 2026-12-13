@@ -32,6 +32,9 @@ class Group(Base, TimestampMixin):
     summary_period_minutes: Mapped[int] = mapped_column(
         Integer, default=60, nullable=False
     )
+    daily_first_minutes: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
     priority: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
     include_self_messages: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False

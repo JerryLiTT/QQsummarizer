@@ -3,14 +3,14 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.provider_manager import ProviderManager
 from app.core.exceptions import ProviderError, ProviderLoginRequired, ValidationError
-from app.core.timezone import Period, previous_period
+from app.core.timezone import Period, window_for
 from app.database.database import Database
 from app.database.models import Group, Message, Summary, SummaryChunk, SummaryTask
 from app.database.repositories import messages as message_repo
@@ -179,11 +179,14 @@ class SummaryService:
                 )
             ]
             minutes = max(1, group.summary_period_minutes)
-            previous = previous_period(period, minutes)
+            first = max(0, min(int(group.daily_first_minutes or 0), 1439))
+            previous = window_for(period.start - timedelta(seconds=1), minutes, first)
             previous_summary = summary_repo.latest_summary_for_period(
                 session, group.group_id, previous.start, previous.end
             )
-            before_previous = previous_period(previous, minutes)
+            before_previous = window_for(
+                previous.start - timedelta(seconds=1), minutes, first
+            )
             previous_messages = message_repo.last_messages_in_period(
                 session,
                 group.group_id,

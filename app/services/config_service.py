@@ -32,6 +32,7 @@ DEFAULT_BODY_CONFIG: dict[str, Any] = {
 DEFAULT_CONFIG: dict[str, tuple[Any, str]] = {
     "default_timezone": ("Asia/Shanghai", "新建邮件账号默认显示时区"),
     "default_summary_period": (60, "新群默认总结周期（分钟）"),
+    "default_daily_first_time": ("00:00", "新群默认每日第一次总结时间（HH:MM）"),
     "summary_max_retries": (2, "总结任务额外重试次数"),
     "max_browser_pages": (4, "AI 网页最大并发页面数"),
     "deepseek_max_retries": (2, "DeepSeek 额外重试次数"),

@@ -52,6 +52,28 @@ def integer(
     return number
 
 
+def time_of_day(
+    form: FormData,
+    name: str,
+    label: str,
+    *,
+    default_minutes: int = 0,
+) -> int:
+    """Parse an ``HH:MM`` input into minutes since midnight (0..1439)."""
+    value = raw(form, name)
+    if not value:
+        return default_minutes
+    try:
+        hours_text, minutes_text = value.split(":")
+        hours = int(hours_text)
+        minutes = int(minutes_text)
+    except (ValueError, TypeError):
+        raise ValidationError(f"{label}格式应为 HH:MM") from None
+    if not (0 <= hours <= 23 and 0 <= minutes <= 59):
+        raise ValidationError(f"{label}必须是合法的 24 小时时间")
+    return hours * 60 + minutes
+
+
 def addresses(form: FormData, name: str) -> list[str]:
     value = raw(form, name)
     if not value:

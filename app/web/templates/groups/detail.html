@@ -12,7 +12,7 @@
       <span class="badge info">{{ current_period.start | local_dt }} → {{ current_period.end | local_dt }}</span>
     </div>
     <dl class="kv">
-      <dt>周期长度</dt><dd>{{ group.summary_period_minutes }} 分钟（按北京时间零点对齐）</dd>
+      <dt>总结节奏</dt><dd>每天 {{ group.daily_first_minutes | minutes_time }} 首条，其后每 {{ group.summary_period_minutes }} 分钟一条</dd>
       <dt>最近总结</dt>
       <dd>
         {% if last_summary %}
@@ -76,6 +76,10 @@
       <div>
         <label for="summary_period_minutes">总结周期（分钟）</label>
         <input id="summary_period_minutes" type="number" name="summary_period_minutes" value="{{ group.summary_period_minutes }}" min="1" max="1440" required>
+      </div>
+      <div>
+        <label for="daily_first_time">每日第一次总结时间</label>
+        <input id="daily_first_time" type="time" name="daily_first_time" value="{{ group.daily_first_minutes | minutes_time }}">
       </div>
       <div>
         <label for="priority">优先级（数字越小越优先）</label>

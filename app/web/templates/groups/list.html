@@ -2,7 +2,7 @@
 {% from "_macros.html" import badge, pager, csrf %}
 {% block title %}群管理{% endblock %}
 {% block heading %}群管理{% endblock %}
-{% block subtitle %}共 {{ total }} 个群 · 总结周期按北京时间对齐到当天零点{% endblock %}
+{% block subtitle %}共 {{ total }} 个群 · 总结节奏按每日首次时间 + 间隔生成{% endblock %}
 
 {% block content %}
 {% if user.is_admin %}
@@ -24,6 +24,33 @@
       <button class="btn primary" type="submit">添加群</button>
       <span class="small muted">新群会创建默认 Prompt，并自动启用消息采集与总结。只采集添加之后的新消息，添加前的历史消息不会自动补录。</span>
     </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-head"><h2>全局总结节奏</h2></div>
+  <form method="post" action="/groups/schedule/save">
+    {{ csrf(user) }}
+    <div class="form-grid">
+      <div>
+        <label for="default_summary_period">默认总结间隔（分钟）</label>
+        <input id="default_summary_period" type="number" name="default_summary_period" value="{{ default_period }}" min="1" max="1440">
+      </div>
+      <div>
+        <label for="default_daily_first_time">默认每日第一次总结时间</label>
+        <input id="default_daily_first_time" type="time" name="default_daily_first_time" value="{{ default_first_time }}">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" type="submit">保存全局设置</button>
+      <span class="small muted">保存后会作为新群创建时的默认值。</span>
+    </div>
+  </form>
+  <div class="divider"></div>
+  <form method="post" action="/groups/schedule">
+    {{ csrf(user) }}
+    <button class="btn" type="submit" data-confirm="将把所有群（含已停用）的总结间隔与每日首次时间覆盖为当前全局默认值，确定继续？">一键应用到所有群</button>
+    <span class="small muted">覆盖所有群现有的总结间隔与每日首次时间，包括已停用的群。</span>
   </form>
 </div>
 {% endif %}
